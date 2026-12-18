@@ -14,7 +14,7 @@ const { Chess } = require('chess.js');
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, 'database', 'chess-arena.json');
-const WEB = ROOT;
+const WEB = path.join(ROOT, 'chess-web');
 const PORT = Number(process.env.CHESS_PORT || process.env.PORT || 8080);
 const TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
 
