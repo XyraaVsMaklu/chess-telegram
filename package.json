@@ -1,0 +1,16 @@
+{
+  "name": "xrebeliounz-chess-arena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "XREBELIOUNZ Chess Arena Telegram Mini App server",
+  "main": "chess-server.js",
+  "scripts": {
+    "start": "node chess-server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0"
+  }
+}

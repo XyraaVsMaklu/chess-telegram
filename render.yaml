@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: xrebeliounz-chess-arena
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: STOCKFISH_PATH
+        value: /usr/games/stockfish
