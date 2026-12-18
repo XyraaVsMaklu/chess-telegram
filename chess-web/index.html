@@ -84,6 +84,7 @@ const tg=window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 const initData=tg?.initData||'';
+  const API='https://xrebeliounz-chess-arena-production.up.railway.app';
 const $=id=>document.getElementById(id);
 let game=null,selected=null,legal=[];
 const pieces={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
@@ -92,7 +93,7 @@ async function api(path,method='GET',body={}){
 const opt={method,headers:{'content-type':'application/json'}};
 if(method==='POST')opt.body=JSON.stringify({...body,initData});
 else path+=(path.includes('?')?'&':'?')+'initData='+encodeURIComponent(initData);
-const r=await fetch(path,opt);
+const r=await fetch(API+path,opt);
 const d=await r.json();
 if(!r.ok)throw Error(d.error||'Request gagal');
 return d;
@@ -225,7 +226,7 @@ $('back').onclick=()=>show('home');
 
 $('top').onclick=async()=>{
 try{
-const r=await fetch('/api/leaderboard').then(x=>x.json());
+const r=await fetch(API+'/api/leaderboard').then(x=>x.json());
 $('leaders').innerHTML=r.players.map((p,i)=>`<div class="move">${i+1}. ${String(p.name).replace(/[<&>]/g,'')} — <b>${p.rating} Elo</b> · ${p.wins} menang</div>`).join('')||'Belum ada pemain';
 show('leader');
 }catch(e){tg?.showAlert(e.message)}
