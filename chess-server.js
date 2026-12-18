@@ -1,53 +1,842 @@
+
 'use strict';
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { Chess } = require('chess.js');
+
+// ========================================
+// CONFIGURATION
+// ========================================
+
 const ROOT = __dirname;
 const DATA = path.join(ROOT, 'database', 'chess-arena.json');
-const WEB = path.join(ROOT, 'chess-web');
+const WEB = ROOT;
 const PORT = Number(process.env.CHESS_PORT || process.env.PORT || 8080);
 const TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+
+const ALLOWED_ORIGINS = [
+  'https://xyraavsmaklu.github.io',
+  'https://web.telegram.org',
+  'https://webk.telegram.org'
+];
+
 let db = { players: {}, games: {} };
-try { if (fs.existsSync(DATA)) db = Object.assign(db, JSON.parse(fs.readFileSync(DATA, 'utf8'))); } catch {}
-// Rehydrate chess.js instances from saved move history after a process restart.
-for (const g of Object.values(db.games)) { if (g.status === 'playing' || g.status === 'finished') { try { g.chess = new Chess(); for (const m of (g.moves || [])) g.chess.move({ from: m.from, to: m.to, promotion: m.promotion || 'q' }); } catch { g.status = 'corrupt'; } } }
-function save() { fs.mkdirSync(path.dirname(DATA), { recursive: true }); fs.writeFileSync(DATA, JSON.stringify(db, null, 2)); }
-function send(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': 'https://web.telegram.org', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function read(req) { return new Promise((resolve, reject) => { let s=''; req.on('data',c=>{s+=c;if(s.length>1e6) reject(new Error('payload too large'));}); req.on('end',()=>{try{resolve(JSON.parse(s||'{}'));}catch(e){reject(e);}}); }); }
+
+try {
+  if (fs.existsSync(DATA)) {
+    db = Object.assign(
+      db,
+      JSON.parse(fs.readFileSync(DATA, 'utf8'))
+    );
+  }
+} catch (e) {
+  console.error('Database load error:', e.message);
+}
+
+// Restore active chess games after server restart.
+for (const g of Object.values(db.games)) {
+  if (g.status === 'playing' || g.status === 'finished') {
+    try {
+      g.chess = new Chess();
+
+      for (const m of (g.moves || [])) {
+        g.chess.move({
+          from: m.from,
+          to: m.to,
+          promotion: m.promotion || 'q'
+        });
+      }
+    } catch (e) {
+      console.error('Game restore error:', g.id, e.message);
+      g.status = 'corrupt';
+    }
+  }
+}
+
+// ========================================
+// CORS
+// ========================================
+
+function cors(req, res) {
+  const origin = req.headers.origin;
+
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+
+  res.setHeader('Vary', 'Origin');
+  res.setHeader(
+    'Access-Control-Allow-Methods',
+    'GET, POST, OPTIONS'
+  );
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type'
+  );
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
+// ========================================
+// DATABASE
+// ========================================
+
+function save() {
+  fs.mkdirSync(path.dirname(DATA), { recursive: true });
+  fs.writeFileSync(DATA, JSON.stringify(db, null, 2));
+}
+
+// ========================================
+// RESPONSE
+// ========================================
+
+function send(res, code, obj) {
+  res.writeHead(code, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store'
+  });
+
+  res.end(JSON.stringify(obj));
+}
+
+function read(req) {
+  return new Promise((resolve, reject) => {
+    let s = '';
+
+    req.on('data', chunk => {
+      s += chunk;
+
+      if (s.length > 1e6) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+      }
+    });
+
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(s || '{}'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+
+    req.on('error', reject);
+  });
+}
+
+// ========================================
+// TELEGRAM AUTHENTICATION
+// ========================================
+
 function verify(initData) {
   if (!TOKEN || !initData) return null;
-  const p = new URLSearchParams(initData); const hash = p.get('hash'); if (!hash) return null; p.delete('hash');
-  const check = [...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');
-  const secret = crypto.createHmac('sha256', 'WebAppData').update(TOKEN).digest();
-  const calc = crypto.createHmac('sha256', secret).update(check).digest('hex');
-  if (!crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) return null;
-  const auth = Number(p.get('auth_date')||0); if (!auth || Date.now()/1000-auth>86400) return null;
-  try { return JSON.parse(p.get('user')||'{}'); } catch { return null; }
-}
-function player(u) { const id=String(u.id); if(!db.players[id]) db.players[id]={id,name:u.username?`@${u.username}`:([u.first_name,u.last_name].filter(Boolean).join(' ')||'Player'),rating:1000,wins:0,losses:0,draws:0,games:0}; else db.players[id].name=u.username?`@${u.username}`:([u.first_name,u.last_name].filter(Boolean).join(' ')||db.players[id].name); return db.players[id]; }
-function cleanGame(g) { return {id:g.id,fen:g.chess?g.chess.fen():null,turn:g.chess?g.chess.turn():'w',status:g.status,white:g.white,black:g.black,moves:g.moves,result:g.result,createdAt:g.createdAt}; }
-function finish(g) { if(g.chess.isGameOver() && g.status==='playing') { g.status='finished'; g.result=g.chess.isCheckmate()?(g.chess.turn()==='w'?'black':'white'):(g.chess.isDraw()?'draw':'draw'); const w=db.players[g.white], b=db.players[g.black]; if(w&&b){w.games++;b.games++; if(g.result==='draw'){w.draws++;b.draws++;w.rating+=5;b.rating+=5;} else {const winner=g.result==='white'?w:b, loser=g.result==='white'?b:w;winner.wins++;loser.losses++;winner.rating+=16;loser.rating=Math.max(100,loser.rating-16);} } save(); } }
-function engineEval(fen, depth=11) { return new Promise(resolve=>{ const bin=process.env.STOCKFISH_PATH||'stockfish'; let child, out='', state=0, done=false; const finish=()=>{if(done)return;done=true;try{child.kill();}catch{}; const matches=[...out.matchAll(/info depth \d+ .*?score (cp|mate) (-?\d+)/g)]; const last=matches[matches.length-1]; const bm=out.match(/bestmove\s+(\S+)/); resolve(last?{type:last[1],score:Number(last[2]),bestmove:bm?bm[1]:null}:null);}; try{child=spawn(bin,[],{stdio:['pipe','pipe','ignore']});}catch{resolve(null);return;} child.stdout.on('data',d=>{out+=d.toString();if(state===0&&out.includes('uciok')){state=1;child.stdin.write('isready\n');}if(state===1&&out.includes('readyok')){state=2;child.stdin.write(`position fen ${fen}\ngo depth ${depth}\n`);}if(state===2&&/bestmove\s/.test(out))finish();});child.on('error',()=>{if(!done){done=true;resolve(null);}});child.on('close',()=>{if(!done)finish();});child.stdin.write('uci\n');setTimeout(finish,12000); }); }
-function scoreCp(e){if(!e)return null;if(e.type==='mate')return e.score>0?10000-Math.min(999,Math.abs(e.score))*10:-10000+Math.min(999,Math.abs(e.score))*10;return e.score;}
-async function analyze(g) { const c=new Chess(); const rows=[]; for(const m of g.moves){const before=c.fen(), side=c.turn(), best=await engineEval(before,11);const legal=c.move({from:m.from,to:m.to,promotion:m.promotion||'q'});if(!legal)continue;const after=await engineEval(c.fen(),11);let loss=null;if(best&&after){const bestForMover=scoreCp(best);const actualForMover=-scoreCp(after);loss=Math.max(0,bestForMover-actualForMover);}rows.push({ply:rows.length+1,side,move:legal.san,bestMove:best?.bestmove||null,centipawnLoss:loss});}
- const summary={white:{moves:0,excellent:0,good:0,inaccuracies:0,mistakes:0,blunders:0,accuracy:null,averageCentipawnLoss:null,captures:0,checks:0,castles:0,promotions:0,style:'Belum cukup data'},black:{moves:0,excellent:0,good:0,inaccuracies:0,mistakes:0,blunders:0,accuracy:null,averageCentipawnLoss:null,captures:0,checks:0,castles:0,promotions:0,style:'Belum cukup data'}};
- for(let i=0;i<rows.length;i++){const r=rows[i],s=summary[r.side==='w'?'white':'black'],raw=g.moves[i]||{};s.moves++;if(raw.captured)s.captures++;if(raw.check)s.checks++;if(raw.castle)s.castles++;if(raw.promotion)s.promotions++;if(r.centipawnLoss==null)continue;const loss=r.centipawnLoss;if(loss<=20)s.excellent++;else if(loss<=60)s.good++;else if(loss<=120)s.inaccuracies++;else if(loss<=250)s.mistakes++;else s.blunders++;}
- for(const s of Object.values(summary)){const valid=rows.filter(r=>r.side===(s===summary.white?'w':'b')&&r.centipawnLoss!=null).map(r=>r.centipawnLoss);s.averageCentipawnLoss=valid.length?Math.round(valid.reduce((a,b)=>a+b,0)/valid.length):null;s.accuracy=valid.length?Math.max(0,Math.min(100,Math.round(100*Math.exp(-s.averageCentipawnLoss/350)))):null;s.style=s.moves<5?'Data gaya bermain masih sedikit':(s.checks+s.captures>=s.moves*.45?'Cenderung taktis dan aktif mencari ancaman':(s.castles>0&&s.blunders<=1?'Cenderung mengutamakan pengembangan dan keamanan raja':'Cenderung bermain hati-hati/posisional'));}
- return {summary,moves:rows,comparison:summary.white.accuracy==null||summary.black.accuracy==null?'Evaluasi engine tidak lengkap.':summary.white.accuracy>summary.black.accuracy?'Putih lebih akurat berdasarkan centipawn loss.':summary.white.accuracy<summary.black.accuracy?'Hitam lebih akurat berdasarkan centipawn loss.':'Akurasi kedua pemain relatif seimbang.',note:'Akurasi dihitung dari selisih evaluasi engine antara langkah terbaik dan langkah yang dimainkan (estimasi centipawn loss). Gaya bermain hanya inferensi sederhana dari jumlah capture, check, rokade, dan promosi; bukan kesimpulan psikologis.'}; }
 
-const server=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'); if(req.method==='OPTIONS'){res.writeHead(204,{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'});return res.end();} if(u.pathname==='/health')return send(res,200,{ok:true});
- if(u.pathname.startsWith('/api/')){let user=null;if(u.pathname!='/api/leaderboard'){try{const body=req.method==='POST'?await read(req):{};user=verify(body.initData||u.searchParams.get('initData'));if(!user)return send(res,401,{error:'Telegram WebApp authentication required'});req.body=body;}catch{return send(res,400,{error:'Invalid request'});}}
- if(u.pathname==='/api/leaderboard')return send(res,200,{players:Object.values(db.players).sort((a,b)=>b.rating-a.rating).slice(0,50)});
- if(u.pathname==='/api/me')return send(res,200,{player:player(user)});
- if(u.pathname==='/api/matchmake'&&req.method==='POST'){const me=player(user);let g=Object.values(db.games).find(x=>x.status==='waiting'&&x.white!==String(user.id));if(g){g.black=String(user.id);g.status='playing';}else{const id=crypto.randomUUID();g=db.games[id]={id,white:String(user.id),black:null,status:'waiting',createdAt:Date.now(),moves:[],chess:null};}if(g.status==='playing')g.chess=new Chess();save();return send(res,200,{game:g.status==='playing'?cleanGame(g):{id:g.id,status:'waiting',white:g.white}});}
- if(u.pathname==='/api/invite'&&req.method==='POST'){const id=crypto.randomUUID();db.games[id]={id,white:String(user.id),black:null,status:'waiting',createdAt:Date.now(),moves:[],chess:null};save();return send(res,200,{id});}
- if(u.pathname==='/api/join'&&req.method==='POST'){const g=db.games[req.body.id];if(!g||g.status!=='waiting'||g.white===String(user.id))return send(res,404,{error:'Invite unavailable'});g.black=String(user.id);g.status='playing';g.chess=new Chess();save();return send(res,200,{game:cleanGame(g)});}
- const gm=u.pathname.match(/^\/api\/games\/([^/]+)(?:\/(move|analyze|legal))?$/);if(gm){const g=db.games[gm[1]];if(!g)return send(res,404,{error:'Game not found'});if(![g.white,g.black].includes(String(user.id)))return send(res,403,{error:'Not a participant'});if(!gm[2]&&req.method==='GET')return send(res,200,{game:cleanGame(g)});if(gm[2]==='legal'&&req.method==='GET'){if(g.status!=='playing'||!g.chess)return send(res,409,{error:'Game is not active'});const sq=u.searchParams.get('square');if(g.chess.turn()!==(String(user.id)===g.white?'w':'b'))return send(res,403,{error:'Not your turn'});return send(res,200,{moves:g.chess.moves({square:sq,verbose:true}).map(m=>m.to)});}if(gm[2]==='move'&&req.method==='POST'){if(g.status!=='playing'||!g.chess)return send(res,409,{error:'Game is not active'});const side=String(user.id)===g.white?'w':'b';if(g.chess.turn()!==side)return send(res,403,{error:'Not your turn'});try{const m=g.chess.move({from:req.body.from,to:req.body.to,promotion:req.body.promotion||'q'});if(!m)return send(res,400,{error:'Illegal move'});g.moves.push({from:m.from,to:m.to,promotion:m.promotion||null,san:m.san,captured:m.captured||null,check:g.chess.isCheck(),castle:m.flags.includes('k')||m.flags.includes('q')});finish(g);save();return send(res,200,{game:cleanGame(g)});}catch{return send(res,400,{error:'Illegal move'});}}
- if(gm[2]==='analyze'&&req.method==='GET'){if(g.status!=='finished')return send(res,409,{error:'Game belum selesai'});const a=await analyze(g);return send(res,200,a);}}
- return send(res,404,{error:'API route not found'});}
- const file=u.pathname==='/'?'index.html':path.basename(u.pathname);const target=path.join(WEB,file);if(!target.startsWith(WEB))return send(res,403,{error:'Forbidden'});fs.readFile(target,(e,b)=>{if(e){res.writeHead(404);return res.end('Not found');}res.writeHead(200,{'content-type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript':'text/plain'});res.end(b);});
+  try {
+    const p = new URLSearchParams(initData);
+    const hash = p.get('hash');
+
+    if (!hash || !/^[a-f0-9]{64}$/i.test(hash)) {
+      return null;
+    }
+
+    p.delete('hash');
+
+    const check = [...p.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+
+    const secret = crypto
+      .createHmac('sha256', 'WebAppData')
+      .update(TOKEN)
+      .digest();
+
+    const calc = crypto
+      .createHmac('sha256', secret)
+      .update(check)
+      .digest('hex');
+
+    const a = Buffer.from(calc, 'hex');
+    const b = Buffer.from(hash, 'hex');
+
+    if (a.length !== b.length) return null;
+    if (!crypto.timingSafeEqual(a, b)) return null;
+
+    const authDate = Number(p.get('auth_date') || 0);
+    const now = Math.floor(Date.now() / 1000);
+
+    if (!authDate || authDate > now + 60 || now - authDate > 86400) {
+      return null;
+    }
+
+    const user = JSON.parse(p.get('user') || '{}');
+
+    if (!user.id) return null;
+
+    return user;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ========================================
+// PLAYER
+// ========================================
+
+function player(u) {
+  const id = String(u.id);
+
+  const name = u.username
+    ? `@${u.username}`
+    : ([u.first_name, u.last_name].filter(Boolean).join(' ') || 'Player');
+
+  if (!db.players[id]) {
+    db.players[id] = {
+      id,
+      name,
+      rating: 1000,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      games: 0
+    };
+  } else {
+    db.players[id].name = name;
+  }
+
+  return db.players[id];
+}
+
+// ========================================
+// GAME DATA
+// ========================================
+
+function cleanGame(g) {
+  return {
+    id: g.id,
+    fen: g.chess ? g.chess.fen() : null,
+    turn: g.chess ? g.chess.turn() : 'w',
+    status: g.status,
+    white: g.white,
+    black: g.black,
+    moves: g.moves || [],
+    result: g.result,
+    createdAt: g.createdAt
+  };
+}
+
+function finish(g) {
+  if (!g.chess || !g.chess.isGameOver() || g.status !== 'playing') {
+    return;
+  }
+
+  g.status = 'finished';
+
+  g.result = g.chess.isCheckmate()
+    ? (g.chess.turn() === 'w' ? 'black' : 'white')
+    : 'draw';
+
+  const w = db.players[g.white];
+  const b = db.players[g.black];
+
+  if (w && b) {
+    w.games++;
+    b.games++;
+
+    if (g.result === 'draw') {
+      w.draws++;
+      b.draws++;
+      w.rating += 5;
+      b.rating += 5;
+    } else {
+      const winner = g.result === 'white' ? w : b;
+      const loser = g.result === 'white' ? b : w;
+
+      winner.wins++;
+      loser.losses++;
+
+      winner.rating += 16;
+      loser.rating = Math.max(100, loser.rating - 16);
+    }
+  }
+
+  save();
+}
+
+// ========================================
+// STOCKFISH ENGINE
+// ========================================
+
+function engineEval(fen, depth = 11) {
+  return new Promise(resolve => {
+    const bin = process.env.STOCKFISH_PATH || 'stockfish';
+
+    let child;
+    let output = '';
+    let state = 0;
+    let done = false;
+
+    const finishEngine = () => {
+      if (done) return;
+
+      done = true;
+
+      try {
+        if (child) child.kill();
+      } catch (e) {}
+
+      const matches = [
+        ...output.matchAll(/info depth \d+ .*?score (cp|mate) (-?\d+)/g)
+      ];
+
+      const last = matches[matches.length - 1];
+      const best = output.match(/bestmove\s+(\S+)/);
+
+      resolve(
+        last
+          ? {
+              type: last[1],
+              score: Number(last[2]),
+              bestmove: best ? best[1] : null
+            }
+          : null
+      );
+    };
+
+    try {
+      child = spawn(bin, [], {
+        stdio: ['pipe', 'pipe', 'ignore']
+      });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+
+    child.stdout.on('data', data => {
+      output += data.toString();
+
+      if (state === 0 && output.includes('uciok')) {
+        state = 1;
+        child.stdin.write('isready\n');
+      }
+
+      if (state === 1 && output.includes('readyok')) {
+        state = 2;
+        child.stdin.write(`position fen ${fen}\ngo depth ${depth}\n`);
+      }
+
+      if (state === 2 && /bestmove\s/.test(output)) {
+        finishEngine();
+      }
+    });
+
+    child.on('error', () => {
+      if (!done) {
+        done = true;
+        resolve(null);
+      }
+    });
+
+    child.on('close', () => {
+      if (!done) finishEngine();
+    });
+
+    child.stdin.write('uci\n');
+
+    setTimeout(finishEngine, 12000);
+  });
+}
+
+function scoreCp(e) {
+  if (!e) return null;
+
+  if (e.type === 'mate') {
+    return e.score > 0
+      ? 10000 - Math.min(999, Math.abs(e.score)) * 10
+      : -10000 + Math.min(999, Math.abs(e.score)) * 10;
+  }
+
+  return e.score;
+}
+
+// ========================================
+// GAME ANALYSIS
+// ========================================
+
+async function analyze(g) {
+  const c = new Chess();
+  const rows = [];
+
+  for (const m of g.moves) {
+    const before = c.fen();
+    const side = c.turn();
+    const best = await engineEval(before, 11);
+
+    const legal = c.move({
+      from: m.from,
+      to: m.to,
+      promotion: m.promotion || 'q'
+    });
+
+    if (!legal) continue;
+
+    const after = await engineEval(c.fen(), 11);
+
+    let loss = null;
+
+    if (best && after) {
+      const bestForMover = scoreCp(best);
+      const actualForMover = -scoreCp(after);
+
+      loss = Math.max(0, bestForMover - actualForMover);
+    }
+
+    rows.push({
+      ply: rows.length + 1,
+      side,
+      move: legal.san,
+      bestMove: best?.bestmove || null,
+      centipawnLoss: loss
+    });
+  }
+
+  const summary = {
+    white: {
+      moves: 0,
+      excellent: 0,
+      good: 0,
+      inaccuracies: 0,
+      mistakes: 0,
+      blunders: 0,
+      accuracy: null,
+      averageCentipawnLoss: null,
+      captures: 0,
+      checks: 0,
+      castles: 0,
+      promotions: 0,
+      style: 'Belum cukup data'
+    },
+
+    black: {
+      moves: 0,
+      excellent: 0,
+      good: 0,
+      inaccuracies: 0,
+      mistakes: 0,
+      blunders: 0,
+      accuracy: null,
+      averageCentipawnLoss: null,
+      captures: 0,
+      checks: 0,
+      castles: 0,
+      promotions: 0,
+      style: 'Belum cukup data'
+    }
+  };
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const s = summary[r.side === 'w' ? 'white' : 'black'];
+    const raw = g.moves[i] || {};
+
+    s.moves++;
+
+    if (raw.captured) s.captures++;
+    if (raw.check) s.checks++;
+    if (raw.castle) s.castles++;
+    if (raw.promotion) s.promotions++;
+
+    if (r.centipawnLoss == null) continue;
+
+    const loss = r.centipawnLoss;
+
+    if (loss <= 20) s.excellent++;
+    else if (loss <= 60) s.good++;
+    else if (loss <= 120) s.inaccuracies++;
+    else if (loss <= 250) s.mistakes++;
+    else s.blunders++;
+  }
+
+  for (const s of Object.values(summary)) {
+    const side = s === summary.white ? 'w' : 'b';
+
+    const valid = rows
+      .filter(r => r.side === side && r.centipawnLoss != null)
+      .map(r => r.centipawnLoss);
+
+    s.averageCentipawnLoss = valid.length
+      ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length)
+      : null;
+
+    s.accuracy = valid.length
+      ? Math.max(
+          0,
+          Math.min(100, Math.round(100 * Math.exp(-s.averageCentipawnLoss / 350)))
+        )
+      : null;
+
+    s.style = s.moves < 5
+      ? 'Data gaya bermain masih sedikit'
+      : (s.checks + s.captures >= s.moves * 0.45
+          ? 'Cenderung taktis dan aktif mencari ancaman'
+          : (s.castles > 0 && s.blunders <= 1
+              ? 'Cenderung mengutamakan pengembangan dan keamanan raja'
+              : 'Cenderung bermain hati-hati/posisional'));
+  }
+
+  return {
+    summary,
+    moves: rows,
+
+    comparison:
+      summary.white.accuracy == null || summary.black.accuracy == null
+        ? 'Evaluasi engine tidak lengkap.'
+        : summary.white.accuracy > summary.black.accuracy
+          ? 'Putih lebih akurat berdasarkan centipawn loss.'
+          : summary.white.accuracy < summary.black.accuracy
+            ? 'Hitam lebih akurat berdasarkan centipawn loss.'
+            : 'Akurasi kedua pemain relatif seimbang.',
+
+    note:
+      'Akurasi dihitung dari selisih evaluasi engine antara langkah terbaik dan langkah yang dimainkan (estimasi centipawn loss).\n' +
+      'Gaya bermain hanya inferensi sederhana dari jumlah capture, check, rokade, dan promosi; bukan kesimpulan psikologis.'
+  };
+}
+
+// ========================================
+// HTTP SERVER
+// ========================================
+
+const server = http.createServer(async (req, res) => {
+  cors(req, res);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
+
+  const u = new URL(req.url, 'http://localhost');
+
+  // Health check
+  if (u.pathname === '/health') {
+    return send(res, 200, { ok: true });
+  }
+
+  // ======================================
+  // API ROUTES
+  // ======================================
+
+  if (u.pathname.startsWith('/api/')) {
+    let user = null;
+
+    if (u.pathname !== '/api/leaderboard') {
+      try {
+        const body = req.method === 'POST' ? await read(req) : {};
+
+        user = verify(
+          body.initData || u.searchParams.get('initData')
+        );
+
+        if (!user) {
+          return send(res, 401, {
+            error: 'Telegram WebApp authentication required'
+          });
+        }
+
+        req.body = body;
+      } catch (e) {
+        return send(res, 400, {
+          error: 'Invalid request'
+        });
+      }
+    }
+
+    // LEADERBOARD
+    if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
+      return send(res, 200, {
+        players: Object.values(db.players)
+          .sort((a, b) => b.rating - a.rating)
+          .slice(0, 50)
+      });
+    }
+
+    // CURRENT PLAYER
+    if (u.pathname === '/api/me' && req.method === 'GET') {
+      const me = player(user);
+      save();
+
+      return send(res, 200, {
+        player: me
+      });
+    }
+
+    // MATCHMAKING
+    if (u.pathname === '/api/matchmake' && req.method === 'POST') {
+      const me = player(user);
+
+      let g = Object.values(db.games).find(x =>
+        x.status === 'waiting' &&
+        x.white !== String(user.id)
+      );
+
+      if (g) {
+        g.black = String(user.id);
+        g.status = 'playing';
+      } else {
+        const id = crypto.randomUUID();
+
+        g = db.games[id] = {
+          id,
+          white: String(user.id),
+          black: null,
+          status: 'waiting',
+          createdAt: Date.now(),
+          moves: [],
+          chess: null
+        };
+      }
+
+      if (g.status === 'playing') {
+        g.chess = new Chess();
+      }
+
+      save();
+
+      return send(res, 200, {
+        game: g.status === 'playing'
+          ? cleanGame(g)
+          : {
+              id: g.id,
+              status: 'waiting',
+              white: g.white
+            }
+      });
+    }
+
+    // CREATE INVITATION
+    if (u.pathname === '/api/invite' && req.method === 'POST') {
+      player(user);
+
+      const id = crypto.randomUUID();
+
+      db.games[id] = {
+        id,
+        white: String(user.id),
+        black: null,
+        status: 'waiting',
+        createdAt: Date.now(),
+        moves: [],
+        chess: null
+      };
+
+      save();
+
+      return send(res, 200, { id });
+    }
+
+    // JOIN INVITATION
+    if (u.pathname === '/api/join' && req.method === 'POST') {
+      player(user);
+
+      const g = db.games[req.body.id];
+
+      if (
+        !g ||
+        g.status !== 'waiting' ||
+        g.white === String(user.id)
+      ) {
+        return send(res, 404, {
+          error: 'Invite unavailable'
+        });
+      }
+
+      g.black = String(user.id);
+      g.status = 'playing';
+      g.chess = new Chess();
+
+      save();
+
+      return send(res, 200, {
+        game: cleanGame(g)
+      });
+    }
+
+    // GAME ROUTES
+    const gm = u.pathname.match(
+      /^\/api\/games\/([^/]+)(?:\/(move|analyze|legal))?$/
+    );
+
+    if (gm) {
+      const g = db.games[gm[1]];
+
+      if (!g) {
+        return send(res, 404, {
+          error: 'Game not found'
+        });
+      }
+
+      if (![g.white, g.black].includes(String(user.id))) {
+        return send(res, 403, {
+          error: 'Not a participant'
+        });
+      }
+
+      // GET GAME
+      if (!gm[2] && req.method === 'GET') {
+        return send(res, 200, {
+          game: cleanGame(g)
+        });
+      }
+
+      // LEGAL MOVES
+      if (gm[2] === 'legal' && req.method === 'GET') {
+        if (g.status !== 'playing' || !g.chess) {
+          return send(res, 409, {
+            error: 'Game is not active'
+          });
+        }
+
+        const square = u.searchParams.get('square');
+
+        if (g.chess.turn() !== (
+          String(user.id) === g.white ? 'w' : 'b'
+        )) {
+          return send(res, 403, {
+            error: 'Not your turn'
+          });
+        }
+
+        return send(res, 200, {
+          moves: g.chess
+            .moves({ square, verbose: true })
+            .map(m => m.to)
+        });
+      }
+
+      // MAKE MOVE
+      if (gm[2] === 'move' && req.method === 'POST') {
+        if (g.status !== 'playing' || !g.chess) {
+          return send(res, 409, {
+            error: 'Game is not active'
+          });
+        }
+
+        const side = String(user.id) === g.white ? 'w' : 'b';
+
+        if (g.chess.turn() !== side) {
+          return send(res, 403, {
+            error: 'Not your turn'
+          });
+        }
+
+        try {
+          const m = g.chess.move({
+            from: req.body.from,
+            to: req.body.to,
+            promotion: req.body.promotion || 'q'
+          });
+
+          if (!m) {
+            return send(res, 400, {
+              error: 'Illegal move'
+            });
+          }
+
+          g.moves.push({
+            from: m.from,
+            to: m.to,
+            promotion: m.promotion || null,
+            san: m.san,
+            captured: m.captured || null,
+            check: g.chess.isCheck(),
+            castle: m.flags.includes('k') || m.flags.includes('q')
+          });
+
+          finish(g);
+          save();
+
+          return send(res, 200, {
+            game: cleanGame(g)
+          });
+        } catch (e) {
+          return send(res, 400, {
+            error: 'Illegal move'
+          });
+        }
+      }
+
+      // STOCKFISH ANALYSIS
+      if (gm[2] === 'analyze' && req.method === 'GET') {
+        if (g.status !== 'finished') {
+          return send(res, 409, {
+            error: 'Game belum selesai'
+          });
+        }
+
+        const result = await analyze(g);
+
+        return send(res, 200, result);
+      }
+    }
+
+    return send(res, 404, {
+      error: 'API route not found'
+    });
+  }
+
+  // ======================================
+  // STATIC FRONTEND
+  // ======================================
+
+  const file = u.pathname === '/'
+    ? 'index.html'
+    : path.basename(decodeURIComponent(u.pathname));
+
+  const target = path.join(WEB, file);
+
+  if (!target.startsWith(WEB + path.sep)) {
+    return send(res, 403, {
+      error: 'Forbidden'
+    });
+  }
+
+  fs.readFile(target, (err, data) => {
+    if (err) {
+      res.writeHead(404, {
+        'content-type': 'text/plain; charset=utf-8'
+      });
+
+      return res.end('Not found');
+    }
+
+    let type = 'text/plain; charset=utf-8';
+
+    if (file.endsWith('.html')) {
+      type = 'text/html; charset=utf-8';
+    } else if (file.endsWith('.js')) {
+      type = 'text/javascript; charset=utf-8';
+    } else if (file.endsWith('.css')) {
+      type = 'text/css; charset=utf-8';
+    } else if (file.endsWith('.json')) {
+      type = 'application/json; charset=utf-8';
+    }
+
+    res.writeHead(200, {
+      'content-type': type,
+      'cache-control': 'no-store'
+    });
+
+    res.end(data);
+  });
 });
-server.listen(PORT,'0.0.0.0',()=>console.log(`[Chess Arena] listening on ${PORT}`));
+
+// ========================================
+// START SERVER
+// ========================================
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`[Chess Arena] listening on ${PORT}`);
+});
