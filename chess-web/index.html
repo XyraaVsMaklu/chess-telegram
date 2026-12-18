@@ -1,0 +1,266 @@
+
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10151d">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>XREBELIOUNZ Chess Arena</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#1a2330;--gold:#e6bd65;--muted:#9eabbc}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#263448,var(--bg) 55%);color:#f5f6f8;font:15px system-ui;padding:16px;max-width:650px;margin:auto}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.brand{font-weight:900;letter-spacing:1px;color:var(--gold)}
+.card{background:#1a2330eF;border:1px solid #344356;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 8px 24px #0003}
+h2{font-size:16px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.btn{background:linear-gradient(135deg,#e8c879,#b98a35);border:0;color:#16191f;padding:12px 14px;border-radius:11px;font-weight:800;width:100%;margin:5px 0}
+.btn.alt{background:#2b3b50;color:#f2f4f8;border:1px solid #50637b}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;max-width:520px;margin:12px auto;border:4px solid #9b7840;border-radius:5px;overflow:hidden}
+.sq{display:grid;place-items:center;font-size:clamp(27px,8vw,48px);padding:0;border:0;color:#10151d;position:relative}
+.light{background:#e9dfc8}
+.dark{background:#80917e}
+.sq.sel{outline:4px solid #e6bd65;outline-offset:-4px}
+.sq.hint:after{content:'';width:22%;height:22%;border-radius:50%;background:#263b4b88;position:absolute}
+.stats{display:flex;justify-content:space-between;gap:8px}
+.stat{background:#111923;border-radius:10px;padding:10px;flex:1}
+.hidden{display:none}
+.tag{color:var(--gold);font-weight:700}
+.move{padding:5px 8px;border-bottom:1px solid #344356;font-size:13px}
+.board-wrap{max-width:520px;margin:auto}
+button{cursor:pointer}
+#status{font-weight:700;color:var(--gold)}
+.pill{display:inline-block;background:#101923;padding:5px 9px;border-radius:20px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="head">
+<div>
+<div class="brand">♟ XREBELIOUNZ</div>
+<div class="muted">CHESS ARENA · MULTIPLAYER</div>
+</div>
+<span class="pill" id="rating">1200 ELO</span>
+</div>
+
+<section class="card" id="home">
+<h2>Selamat datang di Arena</h2>
+<p class="muted">Cari lawan, bertanding, kumpulkan rating, dan tinjau kualitas langkahmu dengan Stockfish.</p>
+<button class="btn" id="match">♟ CARI LAWAN</button>
+<button class="btn alt" id="invite">＋ BUAT KODE UNDANGAN</button>
+<div id="inviteOut" class="muted"></div>
+<button class="btn alt" id="join">GABUNG DENGAN KODE</button>
+<button class="btn alt" id="top">🏆 LEADERBOARD</button>
+</section>
+
+<section class="card hidden" id="game">
+<div class="stats">
+<div class="stat"><div class="muted">PUTIH</div><b id="white">-</b></div>
+<div class="stat"><div class="muted">HITAM</div><b id="black">Menunggu...</b></div>
+</div>
+<p id="status">Menunggu pemain...</p>
+<div class="board-wrap"><div class="board" id="board"></div></div>
+<div class="row">
+<button class="btn alt" id="refresh">↻ REFRESH</button>
+<button class="btn alt" id="back">MENU</button>
+</div>
+<div id="moves" class="muted"></div>
+<button class="btn hidden" id="analysis">🧠 ANALISIS STOCKFISH</button>
+<div id="analysisOut" class="muted"></div>
+</section>
+
+<section class="card hidden" id="leader">
+<h2>🏆 TOP LEADERBOARD</h2>
+<div id="leaders"></div>
+<button class="btn alt" id="closeTop">KEMBALI</button>
+</section>
+
+<script>
+const tg=window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+const initData=tg?.initData||'';
+const $=id=>document.getElementById(id);
+let game=null,selected=null,legal=[];
+const pieces={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
+
+async function api(path,method='GET',body={}){
+const opt={method,headers:{'content-type':'application/json'}};
+if(method==='POST')opt.body=JSON.stringify({...body,initData});
+else path+=(path.includes('?')?'&':'?')+'initData='+encodeURIComponent(initData);
+const r=await fetch(path,opt);
+const d=await r.json();
+if(!r.ok)throw Error(d.error||'Request gagal');
+return d;
+}
+
+function show(id){
+['home','game','leader'].forEach(x=>$(x).classList.toggle('hidden',x!==id));
+}
+
+function coords(sq){
+return {file:sq.charCodeAt(0)-97,rank:Number(sq[1])-1};
+}
+
+function render(){
+if(!game)return;
+const board=$('board');
+board.innerHTML='';
+const rows=game.fen.split(' ')[0].split('/');
+for(let ri=0;ri<8;ri++){
+let rank=7-ri,file=0;
+for(const ch of rows[ri]){
+if(/[1-8]/.test(ch)){
+for(let k=0;k<Number(ch);k++)add(file++,rank,null);
+}else{
+let color=ch===ch.toUpperCase()?'w':'b';
+add(file++,rank,pieces[color+ch.toLowerCase()]);
+}
+}
+}
+function add(f,r,p){
+const sq=String.fromCharCode(97+f)+(r+1);
+const b=document.createElement('button');
+b.className='sq '+((f+r)%2?'dark':'light')+(selected===sq?' sel':'')+(legal.includes(sq)?' hint':'');
+b.textContent=p||'';
+b.onclick=()=>tap(sq);
+board.appendChild(b);
+}
+$('white').textContent=game.white===(tg?.initDataUnsafe?.user?.id+'')?'Kamu':game.white;
+$('black').textContent=game.black||'Menunggu...';
+$('status').textContent=game.status==='waiting'?'Menunggu lawan bergabung…':game.status==='finished'?'Pertandingan selesai · '+game.result.toUpperCase():(game.turn==='w'?'Giliran putih':'Giliran hitam');
+$('moves').textContent='Langkah: '+(game.moves||[]).map(m=>m.san).join(' · ');
+$('analysis').classList.toggle('hidden',game.status!=='finished');
+}
+
+async function tap(sq){
+if(!game||game.status!=='playing')return;
+const my=String(tg?.initDataUnsafe?.user?.id||'');
+const side=game.white===my?'w':'b';
+if(game.turn!==side)return;
+if(selected&&legal.includes(sq)){
+try{
+const r=await api('/api/games/'+game.id+'/move','POST',{from:selected,to:sq,promotion:'q'});
+game=r.game;
+selected=null;
+legal=[];
+render();
+}catch(e){tg?.showAlert(e.message)}
+return;
+}
+const p=game.fen.split(' ')[0];
+const {file,rank}=coords(sq);
+let rows=p.split('/'),ch=rows[7-rank],at=0,piece='';
+for(const c of ch){
+if(/[1-8]/.test(c))at+=Number(c);
+else{
+if(at===file){piece=c;break}
+at++;
+}
+}
+if(piece&&((side==='w'&&piece===piece.toUpperCase())||(side==='b'&&piece===piece.toLowerCase()))){
+selected=sq;
+try{
+const r=await api('/api/games/'+game.id+'/legal?square='+sq);
+legal=r.moves||[];
+}catch{legal=[]}
+render();
+}
+}
+
+$('match').onclick=async()=>{
+try{
+const r=await api('/api/matchmake','POST');
+game=r.game;
+show('game');
+render();
+if(game.status==='waiting'){
+$('status').textContent='Kode menunggu lawan bergabung…';
+pollGame(game.id);
+}
+}catch(e){tg?.showAlert(e.message)}
+};
+
+async function pollGame(id){
+try{
+const r=await api('/api/games/'+id);
+game=r.game;
+render();
+if(game.status==='waiting')setTimeout(()=>pollGame(id),2500);
+}catch(e){$('status').textContent=e.message}
+}
+
+$('invite').onclick=async()=>{
+try{
+const r=await api('/api/invite','POST');
+$('inviteOut').innerHTML=`Kode undangan: <b>${r.id}</b><br><button class="btn alt" id="copy">SALIN KODE</button>`;
+$('copy').onclick=()=>navigator.clipboard?.writeText(r.id);
+}catch(e){tg?.showAlert(e.message)}
+};
+
+$('join').onclick=async()=>{
+const id=prompt('Masukkan kode undangan');
+if(!id)return;
+try{
+const r=await api('/api/join','POST',{id});
+game=r.game;
+show('game');
+render();
+}catch(e){tg?.showAlert(e.message)}
+};
+
+$('refresh').onclick=async()=>{
+try{
+const r=await api('/api/games/'+game.id);
+game=r.game;
+render();
+}catch(e){tg?.showAlert(e.message)}
+};
+
+$('back').onclick=()=>show('home');
+
+$('top').onclick=async()=>{
+try{
+const r=await fetch('/api/leaderboard').then(x=>x.json());
+$('leaders').innerHTML=r.players.map((p,i)=>`<div class="move">${i+1}. ${String(p.name).replace(/[<&>]/g,'')} — <b>${p.rating} Elo</b> · ${p.wins} menang</div>`).join('')||'Belum ada pemain';
+show('leader');
+}catch(e){tg?.showAlert(e.message)}
+};
+
+$('closeTop').onclick=()=>show('home');
+
+$('analysis').onclick=async()=>{
+try{
+$('analysisOut').textContent='Menganalisis posisi dengan Stockfish…';
+const r=await api('/api/games/'+game.id+'/analyze');
+$('analysisOut').innerHTML=`<h3>HASIL ANALISIS</h3>
+<b>Putih · ${r.summary.white.accuracy??'—'}%</b> — ${r.summary.white.excellent} excellent, ${r.summary.white.inaccuracies} inaccuracies, ${r.summary.white.mistakes} mistakes, ${r.summary.white.blunders} blunders<br>
+<small>Gaya: ${r.summary.white.style} · Capture ${r.summary.white.captures} · Check ${r.summary.white.checks} · Rokade ${r.summary.white.castles}</small><br>
+<b>Hitam · ${r.summary.black.accuracy??'—'}%</b> — ${r.summary.black.excellent} excellent, ${r.summary.black.inaccuracies} inaccuracies, ${r.summary.black.mistakes} mistakes, ${r.summary.black.blunders} blunders<br>
+<small>Gaya: ${r.summary.black.style} · Capture ${r.summary.black.captures} · Check ${r.summary.black.checks} · Rokade ${r.summary.black.castles}</small>
+<p class="tag">${r.comparison}</p><small>${r.note}</small>`;
+}catch(e){
+$('analysisOut').textContent=e.message+' (Pastikan Stockfish terpasang pada server.)';
+}
+};
+
+(async()=>{
+if(!initData){
+$('status').textContent='Buka Mini App dari tombol bot Telegram agar autentikasi aktif.';
+$('match').disabled=true;
+$('invite').disabled=true;
+$('join').disabled=true;
+}else{
+try{
+const r=await api('/api/me');
+$('rating').textContent=r.player.rating+' ELO';
+}catch(e){$('status').textContent=e.message}
+}
+})();
+</script>
+</body>
+</html>
