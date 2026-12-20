@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="id">
 <head>
@@ -8,259 +7,445 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>XREBELIOUNZ Chess Arena</title>
 <style>
-:root{color-scheme:dark;--bg:#10151d;--panel:#1a2330;--gold:#e6bd65;--muted:#9eabbc}
-*{box-sizing:border-box}
-body{margin:0;background:radial-gradient(circle at top,#263448,var(--bg) 55%);color:#f5f6f8;font:15px system-ui;padding:16px;max-width:650px;margin:auto}
-.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.brand{font-weight:900;letter-spacing:1px;color:var(--gold)}
-.card{background:#1a2330eF;border:1px solid #344356;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 8px 24px #0003}
-h2{font-size:16px;margin:0 0 10px}
+:root{color-scheme:dark;--bg:#10151d;--panel:#1a2330;--line:#344356;--gold:#e6bd65;--muted:#9eabbc;--ok:#5fbf7a;--bad:#e5645c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:radial-gradient(circle at top,#263448,var(--bg) 55%) fixed;color:#f5f6f8;font:15px system-ui,-apple-system,sans-serif;padding:14px;max-width:560px;margin:auto;min-height:100vh}
+.hidden{display:none!important}
 .muted{color:var(--muted);font-size:13px}
-.btn{background:linear-gradient(135deg,#e8c879,#b98a35);border:0;color:#16191f;padding:12px 14px;border-radius:11px;font-weight:800;width:100%;margin:5px 0}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.brand{font-weight:900;letter-spacing:1px;color:var(--gold)}
+.pill{display:inline-flex;align-items:center;gap:6px;background:#101923;border:1px solid var(--line);padding:6px 10px;border-radius:20px;color:var(--muted);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.card{background:#1a2330ee;border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 8px 24px #0003}
+h2{font-size:14px;margin:0 0 10px;letter-spacing:.6px;display:flex;justify-content:space-between;align-items:center}
+.btn{display:block;background:linear-gradient(135deg,#e8c879,#b98a35);border:0;color:#16191f;padding:13px 14px;border-radius:12px;font-weight:800;width:100%;margin:6px 0;font-size:14px;letter-spacing:.4px}
 .btn.alt{background:#2b3b50;color:#f2f4f8;border:1px solid #50637b}
+.btn.danger{background:#4a2528;color:#ffd7d4;border:1px solid #7b3a3f}
+.btn.sm{display:inline-block;width:auto;padding:8px 14px;margin:0;font-size:12px}
 .btn:disabled{opacity:.5}
-.row{display:flex;gap:8px}
-.row>*{flex:1}
-.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;max-width:520px;margin:12px auto;border:4px solid #9b7840;border-radius:5px;overflow:hidden}
-.sq{display:grid;place-items:center;font-size:clamp(27px,8vw,48px);padding:0;border:0;color:#10151d;position:relative}
-.light{background:#e9dfc8}
-.dark{background:#80917e}
-.sq.sel{outline:4px solid #e6bd65;outline-offset:-4px}
-.sq.hint:after{content:'';width:22%;height:22%;border-radius:50%;background:#263b4b88;position:absolute}
-.stats{display:flex;justify-content:space-between;gap:8px}
-.stat{background:#111923;border-radius:10px;padding:10px;flex:1}
-.hidden{display:none}
+.btn:active{transform:scale(.98)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{cursor:pointer;font-family:inherit}
+
+/* splash */
+#splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center,#26374d,#0d1219 70%);z-index:50;transition:opacity .5s}
+#splash.out{opacity:0;pointer-events:none}
+#splash .logo{font-size:84px;line-height:1;color:var(--gold);text-shadow:0 0 30px #e6bd6566;animation:pop 1s ease both}
+#splash .t{margin-top:14px;font-weight:900;letter-spacing:4px;color:var(--gold);font-size:20px}
+#splash .s{margin-top:4px;color:var(--muted);font-size:12px;letter-spacing:3px}
+#splash .bar{margin-top:26px;width:140px;height:3px;background:#243142;border-radius:3px;overflow:hidden}
+#splash .bar i{display:block;height:100%;width:40%;background:var(--gold);border-radius:3px;animation:slide 1.1s infinite ease-in-out}
+@keyframes pop{from{transform:scale(.4) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}
+
+/* lobby rows */
+.item{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #263243}
+.item:last-child{border-bottom:0}
+.item .nm{flex:1;min-width:0}
+.item .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#10151d;background:var(--gold);object-fit:cover;font-size:14px}
+.av.sm{width:30px;height:30px;font-size:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:none;display:flex;align-items:center;gap:6px;background:#111923;border:1px solid #2b394b;border-radius:20px;padding:4px 10px 4px 4px;font-size:12px}
+.banner{background:linear-gradient(135deg,#2c4a35,#1d3326);border:1px solid #3f7a52;border-radius:14px;padding:12px;margin:12px 0}
+.empty{color:var(--muted);font-size:13px;padding:6px 0}
+
+/* game */
+.pbar{display:flex;align-items:center;gap:10px;padding:6px 4px}
+.pbar .nm{flex:1;min-width:0}
+.pbar .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.turn{width:10px;height:10px;border-radius:50%;background:#2b394b}
+.turn.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.board-wrap{width:100%;max-width:520px;margin:6px auto}
+.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;border:5px solid #5b3d1f;border-radius:6px;overflow:hidden;box-shadow:0 10px 30px #0008,inset 0 0 0 1px #0004;user-select:none;-webkit-user-select:none}
+.sq{position:relative;display:grid;place-items:center;aspect-ratio:1;font-size:clamp(28px,9.4vw,50px);line-height:1}
+.sq.l{background:#eeeed2}.sq.d{background:#769656}
+.sq.last.l{background:#f6f58a}.sq.last.d{background:#bbcb44}
+.sq.sel.l,.sq.sel.d{background:#f7ec59}
+.sq.chk{background:radial-gradient(circle,#ff4b3e 0%,#e8352a 45%,transparent 75%),var(--b)}
+.sq.chk.l{--b:#eeeed2}.sq.chk.d{--b:#769656}
+.sq.hint:after{content:'';position:absolute;width:30%;height:30%;border-radius:50%;background:#1a2a1a55}
+.sq.cap:after{content:'';position:absolute;inset:3px;border-radius:50%;border:4px solid #1a2a1a55}
+.sq .c{position:absolute;font:700 9px system-ui;opacity:.75}
+.sq .c.f{right:2px;bottom:1px}.sq .c.r{left:2px;top:1px}
+.sq.l .c{color:#769656}.sq.d .c{color:#eeeed2}
+.pc{position:relative;z-index:1;transition:transform .12s}
+.pc.w{color:#fff;text-shadow:0 0 1.5px #000,0 0 1.5px #000,0 1px 3px #000a}
+.pc.b{color:#1b1b1b;text-shadow:0 1px 1px #fff5}
+.sq.sel .pc{transform:scale(1.12)}
+.status{text-align:center;font-weight:800;color:var(--gold);margin:6px 0;min-height:22px}
+.code{font-size:30px;letter-spacing:6px;font-weight:900;text-align:center;color:var(--gold);margin:6px 0}
+.moves{font-size:12px;color:var(--muted);max-height:64px;overflow:auto;padding:4px 2px}
+.waitbox{text-align:center;padding:6px 0}
+
+/* sheet / modal */
+#sheet{position:fixed;inset:0;z-index:40;background:#0009;display:flex;align-items:flex-end;justify-content:center}
+#sheet .body{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:#162030;border:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px 28px}
+#sheet input{width:100%;background:#0f1722;border:1px solid var(--line);color:#fff;border-radius:12px;padding:14px;font-size:22px;letter-spacing:6px;text-align:center;text-transform:uppercase;margin:8px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0c1118;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:60;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
 .tag{color:var(--gold);font-weight:700}
-.move{padding:5px 8px;border-bottom:1px solid #344356;font-size:13px}
-.board-wrap{max-width:520px;margin:auto}
-button{cursor:pointer}
-#status{font-weight:700;color:var(--gold)}
-.pill{display:inline-block;background:#101923;padding:5px 9px;border-radius:20px;color:var(--muted);font-size:12px}
+.move{padding:6px 2px;border-bottom:1px solid #263243;font-size:13px;display:flex;gap:8px;align-items:center}
+.move span.n{width:22px;color:var(--muted)}
+.move b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
+
+<div id="splash">
+<div class="logo">♞</div>
+<div class="t">XREBELIOUNZ</div>
+<div class="s">CHESS ARENA</div>
+<div class="bar"><i></i></div>
+</div>
+
+<!-- DASHBOARD -->
+<main id="dash" class="hidden">
 <div class="head">
-<div>
-<div class="brand">♟ XREBELIOUNZ</div>
-<div class="muted">CHESS ARENA · MULTIPLAYER</div>
-</div>
-<span class="pill" id="rating">1200 ELO</span>
+<div><div class="brand">♞ XREBELIOUNZ</div><div class="muted">CHESS ARENA · MULTIPLAYER</div></div>
+<span class="pill" id="rating">1000 ELO</span>
 </div>
 
-<section class="card" id="home">
-<h2>Selamat datang di Arena</h2>
-<p class="muted">Cari lawan, bertanding, kumpulkan rating, dan tinjau kualitas langkahmu dengan Stockfish.</p>
-<button class="btn" id="match">♟ CARI LAWAN</button>
-<button class="btn alt" id="invite">＋ BUAT KODE UNDANGAN</button>
-<div id="inviteOut" class="muted"></div>
-<button class="btn alt" id="join">GABUNG DENGAN KODE</button>
-<button class="btn alt" id="top">🏆 LEADERBOARD</button>
-</section>
+<div id="activeBox"></div>
 
-<section class="card hidden" id="game">
-<div class="stats">
-<div class="stat"><div class="muted">PUTIH</div><b id="white">-</b></div>
-<div class="stat"><div class="muted">HITAM</div><b id="black">Menunggu...</b></div>
-</div>
-<p id="status">Menunggu pemain...</p>
-<div class="board-wrap"><div class="board" id="board"></div></div>
+<section class="card">
+<button class="btn" data-act="quick">♟ CARI LAWAN</button>
 <div class="row">
-<button class="btn alt" id="refresh">↻ REFRESH</button>
-<button class="btn alt" id="back">MENU</button>
+<button class="btn alt" data-act="lobby">＋ BUAT LOBI</button>
+<button class="btn alt" data-act="invite">🔗 KODE PRIVAT</button>
 </div>
-<div id="moves" class="muted"></div>
-<button class="btn hidden" id="analysis">🧠 ANALISIS STOCKFISH</button>
-<div id="analysisOut" class="muted"></div>
+<div class="row">
+<button class="btn alt" data-act="joincode">GABUNG KODE</button>
+<button class="btn alt" data-act="top">🏆 PERINGKAT</button>
+</div>
 </section>
 
-<section class="card hidden" id="leader">
-<h2>🏆 TOP LEADERBOARD</h2>
-<div id="leaders"></div>
-<button class="btn alt" id="closeTop">KEMBALI</button>
+<section class="card">
+<h2><span>LOBI TERSEDIA</span><span class="pill"><i class="dot"></i><span id="onlineN">0</span> online</span></h2>
+<div id="lobbies"></div>
 </section>
+
+<section class="card">
+<h2><span>PEMAIN ONLINE</span><span class="muted" id="playingN"></span></h2>
+<div class="chips" id="online"></div>
+</section>
+</main>
+
+<!-- GAME -->
+<main id="game" class="hidden">
+<div class="head">
+<button class="btn alt sm" data-act="back">← MENU</button>
+<span class="pill" id="gid"></span>
+</div>
+<div class="pbar" id="topbar"></div>
+<div class="board-wrap"><div class="board" id="board"></div></div>
+<div class="pbar" id="botbar"></div>
+<div class="status" id="status"></div>
+<div id="waitBox" class="waitbox hidden">
+<div class="muted">Kode lobi</div>
+<div class="code" id="waitCode"></div>
+<div class="row">
+<button class="btn alt" data-act="share">BAGIKAN</button>
+<button class="btn alt" data-act="copy">SALIN</button>
+</div>
+<button class="btn danger" data-act="cancel">BATALKAN LOBI</button>
+</div>
+<div id="ctrl" class="row"></div>
+<div class="moves" id="moves"></div>
+</main>
+
+<div id="sheet" class="hidden"><div class="body" id="sheetBody"></div></div>
+<div id="toast"></div>
 
 <script>
-const tg=window.Telegram?.WebApp;
-tg?.ready();
-tg?.expand();
-const initData=tg?.initData||'';
-  const API='https://xrebeliounz-chess-arena-production-6f9e956e.up.railway.app';
-const $=id=>document.getElementById(id);
-let game=null,selected=null,legal=[];
-const pieces={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
+const tg = window.Telegram && window.Telegram.WebApp;
+try { tg && tg.ready(); tg && tg.expand(); tg && tg.setHeaderColor && tg.setHeaderColor('#10151d'); tg && tg.setBackgroundColor && tg.setBackgroundColor('#10151d'); } catch (e) {}
 
-async function api(path,method='GET',body={}){
-const opt={method,headers:{'content-type':'application/json'}};
-if(method==='POST')opt.body=JSON.stringify({...body,initData});
-else path+=(path.includes('?')?'&':'?')+'initData='+encodeURIComponent(initData);
-const r=await fetch(API+path,opt);
-const d=await r.json();
-if(!r.ok)throw Error(d.error||'Request gagal');
-return d;
+const RAILWAY = 'https://xrebeliounz-chess-arena-production-6f9e956e.up.railway.app';
+const API = location.hostname.endsWith('github.io') || !/^https?:/.test(location.protocol) ? RAILWAY : location.origin;
+
+// ?dev=ID:Nama hanya untuk tes lokal (server perlu CHESS_ALLOW_DEV=1)
+const devParam = new URLSearchParams(location.search).get('dev');
+const initData = (tg && tg.initData) || (devParam ? 'dev:' + devParam : '');
+const myId = devParam ? devParam.split(':')[0] : String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || '');
+const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('start') || '';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null };
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', stalemate: 'Stalemate', draw: 'Remis', aborted: 'Dibatalkan' };
+
+/* ---------- util ---------- */
+let toastT;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+function haptic(k) { try { tg && tg.HapticFeedback && (k === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : tg.HapticFeedback.impactOccurred('light')); } catch (e) {} }
+function avatar(p, cls) {
+  cls = cls || '';
+  if (p && p.photo) return `<img class="av ${cls}" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;av ${cls}&quot;>${esc(((p.name || '?').replace('@', '')[0] || '?').toUpperCase())}</div>'">`;
+  return `<div class="av ${cls}">${esc(((p && p.name || '?').replace('@', '')[0] || '?').toUpperCase())}</div>`;
+}
+async function api(path, method, body) {
+  method = method || 'GET';
+  const opt = { method, headers: { 'content-type': 'application/json' } };
+  if (method === 'POST') opt.body = JSON.stringify(Object.assign({}, body || {}, { initData }));
+  else path += (path.includes('?') ? '&' : '?') + 'initData=' + encodeURIComponent(initData);
+  let r, d;
+  try { r = await fetch(API + path, opt); d = await r.json(); }
+  catch (e) { throw Error('Tidak bisa terhubung ke server. Periksa koneksi.'); }
+  if (!r.ok) throw Error(r.status === 401 ? 'Sesi habis. Tutup lalu buka ulang mini app dari bot.' : (d.error || 'Permintaan gagal'));
+  return d;
+}
+function show(v) {
+  S.view = v;
+  ['dash', 'game'].forEach(x => $(x).classList.toggle('hidden', x !== v));
+  if (v === 'dash') renderDash();
+  if (v === 'game') renderGame();
+  window.scrollTo(0, 0);
+}
+function sheet(html) { $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); }
+function closeSheet() { $('sheet').classList.add('hidden'); }
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+
+/* ---------- realtime ---------- */
+let es, esFail = 0, pollT;
+function connect() {
+  if (!initData) return;
+  try { es && es.close(); } catch (e) {}
+  es = new EventSource(API + '/api/stream?initData=' + encodeURIComponent(initData));
+  es.addEventListener('lobby', e => { S.lobby = JSON.parse(e.data); if (S.view === 'dash') renderDash(); });
+  es.addEventListener('game', e => onGame(JSON.parse(e.data)));
+  es.onopen = () => { esFail = 0; stopPoll(); };
+  es.onerror = () => { esFail++; if (es.readyState === 2 || esFail > 2) { startPoll(); setTimeout(() => es.readyState === 2 && connect(), 5000); } };
+}
+function startPoll() {
+  if (pollT) return;
+  pollT = setInterval(async () => {
+    try {
+      S.lobby = await api('/api/lobby');
+      if (S.view === 'dash') renderDash();
+      const id = (S.game && S.game.status !== 'finished') ? S.game.id : (S.active && S.active.id);
+      if (id) onGame((await api('/api/games/' + id)).game);
+    } catch (e) {}
+  }, 2500);
+}
+function stopPoll() { clearInterval(pollT); pollT = null; }
+
+function onGame(g) {
+  if (S.game && S.game.id === g.id && g.moves.length < S.game.moves.length) return;
+  if (g.status === 'waiting' || g.status === 'playing') S.active = g;
+  else if (S.active && S.active.id === g.id) S.active = null;
+
+  if (S.game && S.game.id === g.id) {
+    const prev = S.game;
+    S.game = g;
+    if (g.moves.length !== prev.moves.length) { S.sel = null; S.legalMap = {}; haptic(); }
+    if (prev.status !== 'finished' && g.status === 'finished') { haptic('ok'); }
+    if (prev.status === 'waiting' && g.status === 'playing') toast('Lawan ditemukan! Selamat bermain.');
+    if (g.status === 'playing' && prev.status === 'waiting' && S.view !== 'game') return openGame(g);
+    if (S.view === 'game') renderGame(); else if (S.view === 'dash') renderDash();
+    return;
+  }
+  if (g.status === 'playing' && g.moves.length === 0 && S.view !== 'game') { toast('Lawan ditemukan!'); return openGame(g); }
+  if (S.view === 'dash') renderDash();
+}
+function openGame(g) {
+  S.game = g; S.sel = null;
+  S.flip = g.black === myId;
+  show('game');
 }
 
-function show(id){
-['home','game','leader'].forEach(x=>$(x).classList.toggle('hidden',x!==id));
+/* ---------- dashboard ---------- */
+function renderDash() {
+  const L = S.lobby || { lobbies: [], online: 0, onlinePlayers: [], playing: 0 };
+  $('onlineN').textContent = L.online;
+  $('playingN').textContent = L.playing ? L.playing + ' game berlangsung' : '';
+  const mine = S.active;
+  $('activeBox').innerHTML = mine ? `<div class="banner"><b>${mine.status === 'playing' ? '♟ Pertandingan berjalan' : '⏳ Lobimu menunggu lawan'}</b>
+<div class="muted" style="margin:4px 0 8px">${mine.status === 'playing' ? 'Kamu masih punya game aktif.' : 'Kode: <b>' + esc(mine.id) + '</b>'}</div>
+<button class="btn sm" data-act="resume">LANJUTKAN</button></div>` : '';
+  const open = L.lobbies.filter(l => !mine || l.id !== mine.id);
+  $('lobbies').innerHTML = open.length ? open.map(l => `<div class="item">${avatar(l.host)}
+<div class="nm"><b>${esc(l.host.name)}</b><span class="muted">${l.host.rating} Elo</span></div>
+<button class="btn sm" data-act="join" data-id="${esc(l.id)}">GABUNG</button></div>`).join('')
+    : '<div class="empty">Belum ada lobi terbuka. Tekan <b>Cari Lawan</b> atau <b>Buat Lobi</b> — pemain lain akan langsung melihatnya.</div>';
+  $('online').innerHTML = L.onlinePlayers.length ? L.onlinePlayers.map(p => `<div class="chip">${avatar(p, 'sm')}<span>${esc(p.name)}</span></div>`).join('') : '<div class="empty">Belum ada pemain online.</div>';
+  if (S.me) $('rating').textContent = S.me.rating + ' ELO';
 }
 
-function coords(sq){
-return {file:sq.charCodeAt(0)-97,rank:Number(sq[1])-1};
+/* ---------- game view ---------- */
+function parseFen(fen) {
+  const map = {}; const rows = fen.split(' ')[0].split('/');
+  rows.forEach((row, i) => { let f = 0; for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { map[String.fromCharCode(97 + f) + (8 - i)] = ch; f++; } } });
+  return map;
+}
+function bar(color, g) {
+  const p = g.players[color];
+  const on = g.status === 'playing' && g.turn === color;
+  const you = p && p.id === myId;
+  return `${avatar(p, 'sm')}<div class="nm"><b>${p ? esc(you ? 'Kamu' : p.name) : 'Menunggu lawan…'}</b><span class="muted">${color === 'w' ? 'Putih' : 'Hitam'}${p ? ' · ' + p.rating + ' Elo' : ''}</span></div><div class="turn ${on ? 'on' : ''}"></div>`;
+}
+function renderGame() {
+  const g = S.game; if (!g) return;
+  const my = g.white === myId ? 'w' : g.black === myId ? 'b' : null;
+  const topColor = S.flip ? 'w' : 'b', botColor = S.flip ? 'b' : 'w';
+  $('gid').textContent = 'KODE ' + g.id;
+  $('topbar').innerHTML = bar(topColor, g);
+  $('botbar').innerHTML = bar(botColor, g);
+
+  const pcs = parseFen(g.fen);
+  const legal = {};
+  if (S.sel && my && g.status === 'playing' && g.turn === my) (S.legalMap && S.legalMap[S.sel] || []).forEach(t => legal[t] = 1);
+  let kingSq = null;
+  if (g.check) for (const sq in pcs) if (pcs[sq] === (g.turn === 'w' ? 'K' : 'k')) kingSq = sq;
+  const files = S.flip ? 'hgfedcba' : 'abcdefgh', ranks = S.flip ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+  let html = '';
+  ranks.forEach((r, ri) => files.split('').forEach((f, fi) => {
+    const sq = f + r, p = pcs[sq];
+    const light = (f.charCodeAt(0) - 97 + r) % 2 === 1;
+    let cls = 'sq ' + (light ? 'l' : 'd');
+    if (g.lastMove && (g.lastMove.from === sq || g.lastMove.to === sq)) cls += ' last';
+    if (S.sel === sq) cls += ' sel';
+    if (kingSq === sq) cls += ' chk';
+    if (legal[sq]) cls += p ? ' cap' : ' hint';
+    html += `<div class="${cls}" data-sq="${sq}">${fi === 0 ? `<span class="c r">${r}</span>` : ''}${ri === 7 ? `<span class="c f">${f}</span>` : ''}${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}">${GLYPH[p.toLowerCase()]}\uFE0E</span>` : ''}</div>`;
+  }));
+  $('board').innerHTML = html;
+
+  const waiting = g.status === 'waiting';
+  $('waitBox').classList.toggle('hidden', !waiting);
+  $('waitCode').textContent = g.id;
+  let st = '';
+  if (waiting) st = g.public ? 'Lobi terbuka — menunggu lawan…' : 'Kirim kode ke temanmu…';
+  else if (g.status === 'playing') st = my ? (g.turn === my ? (g.check ? 'Skak! Giliranmu' : 'Giliranmu') : 'Giliran lawan…') : (g.turn === 'w' ? 'Giliran putih' : 'Giliran hitam');
+  else st = resultText(g, my);
+  $('status').textContent = st;
+
+  let ctrl = '';
+  if (g.status === 'playing') ctrl = '<button class="btn danger" data-act="resign">🏳 MENYERAH</button><button class="btn alt" data-act="flip">⇅ PUTAR</button>';
+  else if (g.status === 'finished') ctrl = (g.result !== 'aborted' ? '<button class="btn" data-act="analysis">🧠 ANALISIS</button>' : '') + '<button class="btn alt" data-act="back">KE MENU</button>';
+  $('ctrl').innerHTML = ctrl;
+  $('moves').innerHTML = g.moves.length ? g.moves.map((m, i) => (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + esc(m.san)).join(' ') : '';
+}
+function resultText(g, my) {
+  const why = REASON[g.reason] || '';
+  if (g.result === 'aborted') return 'Pertandingan dibatalkan';
+  if (g.result === 'draw') return 'Seri · ' + why;
+  const winner = g.result === 'white' ? 'w' : 'b';
+  return (my ? (winner === my ? '🏆 Kamu menang' : 'Kamu kalah') : (winner === 'w' ? 'Putih menang' : 'Hitam menang')) + (why ? ' · ' + why : '');
 }
 
-function render(){
-if(!game)return;
-const board=$('board');
-board.innerHTML='';
-const rows=game.fen.split(' ')[0].split('/');
-for(let ri=0;ri<8;ri++){
-let rank=7-ri,file=0;
-for(const ch of rows[ri]){
-if(/[1-8]/.test(ch)){
-for(let k=0;k<Number(ch);k++)add(file++,rank,null);
-}else{
-let color=ch===ch.toUpperCase()?'w':'b';
-add(file++,rank,pieces[color+ch.toLowerCase()]);
-}
-}
-}
-function add(f,r,p){
-const sq=String.fromCharCode(97+f)+(r+1);
-const b=document.createElement('button');
-b.className='sq '+((f+r)%2?'dark':'light')+(selected===sq?' sel':'')+(legal.includes(sq)?' hint':'');
-b.textContent=p||'';
-b.onclick=()=>tap(sq);
-board.appendChild(b);
-}
-$('white').textContent=game.white===(tg?.initDataUnsafe?.user?.id+'')?'Kamu':game.white;
-$('black').textContent=game.black||'Menunggu...';
-$('status').textContent=game.status==='waiting'?'Menunggu lawan bergabung…':game.status==='finished'?'Pertandingan selesai · '+game.result.toUpperCase():(game.turn==='w'?'Giliran putih':'Giliran hitam');
-$('moves').textContent='Langkah: '+(game.moves||[]).map(m=>m.san).join(' · ');
-$('analysis').classList.toggle('hidden',game.status!=='finished');
-}
+/* ---------- interaksi papan ---------- */
+$('board').addEventListener('click', async e => {
+  const el = e.target.closest('[data-sq]'); if (!el) return;
+  const g = S.game, sq = el.dataset.sq;
+  if (!g || g.status !== 'playing') return;
+  const my = g.white === myId ? 'w' : g.black === myId ? 'b' : null;
+  if (!my || g.turn !== my) return;
+  const pcs = parseFen(g.fen), p = pcs[sq];
+  const mine = p && ((my === 'w') === (p === p.toUpperCase()));
+  if (S.sel && S.sel !== sq && (S.legalMap[S.sel] || []).includes(sq)) {
+    const from = S.sel; S.sel = null;
+    try {
+      const r = await api('/api/games/' + g.id + '/move', 'POST', { from, to: sq, promotion: 'q' });
+      onGame(r.game);
+    } catch (err) { toast(err.message); }
+    renderGame();
+    return;
+  }
+  if (mine) {
+    S.sel = sq; haptic();
+    S.legalMap = S.legalMap || {};
+    renderGame();
+    try { const r = await api('/api/games/' + g.id + '/legal?square=' + sq); S.legalMap[sq] = r.moves || []; } catch (err) { S.legalMap[sq] = []; }
+    if (S.sel === sq) renderGame();
+  } else { S.sel = null; renderGame(); }
+});
 
-async function tap(sq){
-if(!game||game.status!=='playing')return;
-const my=String(tg?.initDataUnsafe?.user?.id||'');
-const side=game.white===my?'w':'b';
-if(game.turn!==side)return;
-if(selected&&legal.includes(sq)){
-try{
-const r=await api('/api/games/'+game.id+'/move','POST',{from:selected,to:sq,promotion:'q'});
-game=r.game;
-selected=null;
-legal=[];
-render();
-}catch(e){tg?.showAlert(e.message)}
-return;
+/* ---------- aksi ---------- */
+async function guard(fn) { try { await fn(); } catch (e) { toast(e.message); } }
+function shareLink(id) {
+  const c = S.cfg;
+  if (c.botUsername) return `https://t.me/${c.botUsername}${c.appName ? '/' + c.appName : ''}?startapp=g_${id}`;
+  return '';
 }
-const p=game.fen.split(' ')[0];
-const {file,rank}=coords(sq);
-let rows=p.split('/'),ch=rows[7-rank],at=0,piece='';
-for(const c of ch){
-if(/[1-8]/.test(c))at+=Number(c);
-else{
-if(at===file){piece=c;break}
-at++;
+function copyText(t) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return true; } } catch (e) {}
+  try { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); return true; } catch (e) { return false; }
 }
+async function doJoin(id) {
+  const r = await api('/api/join', 'POST', { id });
+  S.legalMap = {};
+  openGame(r.game); S.active = r.game;
 }
-if(piece&&((side==='w'&&piece===piece.toUpperCase())||(side==='b'&&piece===piece.toLowerCase()))){
-selected=sq;
-try{
-const r=await api('/api/games/'+game.id+'/legal?square='+sq);
-legal=r.moves||[];
-}catch{legal=[]}
-render();
-}
-}
-
-$('match').onclick=async()=>{
-try{
-const r=await api('/api/matchmake','POST');
-game=r.game;
-show('game');
-render();
-if(game.status==='waiting'){
-$('status').textContent='Kode menunggu lawan bergabung…';
-pollGame(game.id);
-}
-}catch(e){tg?.showAlert(e.message)}
+const ACT = {
+  async quick() { const r = await api('/api/matchmake', 'POST'); S.legalMap = {}; openGame(r.game); },
+  async lobby() { const r = await api('/api/lobby/create', 'POST', { public: true }); openGame(r.game); },
+  async invite() { const r = await api('/api/lobby/create', 'POST', { public: false }); openGame(r.game); },
+  async join(el) { await doJoin(el.dataset.id); },
+  joincode() {
+    sheet(`<h2>GABUNG DENGAN KODE</h2><input id="codeIn" maxlength="12" placeholder="KODE" autocomplete="off" autocapitalize="characters"><button class="btn" data-act="joinok">GABUNG</button><button class="btn alt" data-act="close">BATAL</button>`);
+    setTimeout(() => $('codeIn') && $('codeIn').focus(), 80);
+  },
+  async joinok() { const v = $('codeIn').value.trim(); if (!v) return; closeSheet(); await doJoin(v); },
+  close() { closeSheet(); },
+  async top() {
+    const r = await fetch(API + '/api/leaderboard').then(x => x.json());
+    const ps = (r.players || []).filter(p => p.games > 0).length ? r.players.filter(p => p.games > 0) : r.players;
+    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<div class="item"><b style="width:24px">${i + 1}</b>${avatar(p, 'sm')}<div class="nm"><b>${esc(p.name)}</b><span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span></div><b>${p.rating}</b></div>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
+  },
+  resume() { if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); } },
+  back() { show('dash'); },
+  flip() { S.flip = !S.flip; renderGame(); },
+  async cancel() { await api('/api/cancel', 'POST'); S.active = null; S.game = null; show('dash'); toast('Lobi dibatalkan'); },
+  copy() { toast(copyText(S.game.id) ? 'Kode disalin: ' + S.game.id : 'Kode: ' + S.game.id); },
+  share() {
+    const g = S.game, link = shareLink(g.id);
+    const text = `Ayo main catur denganku! Kode lobi: ${g.id}`;
+    if (link && tg && tg.openTelegramLink) tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text));
+    else { copyText(link || text); toast('Kode disalin. Kirim ke temanmu: ' + g.id); }
+  },
+  resign() {
+    const go = async ok => { if (ok) await guard(async () => onGame((await api('/api/games/' + S.game.id + '/resign', 'POST')).game)); };
+    if (tg && tg.showConfirm) tg.showConfirm('Yakin menyerah?', go); else go(confirm('Yakin menyerah?'));
+  },
+  async analysis() {
+    sheet('<h2>🧠 ANALISIS STOCKFISH</h2><div class="muted">Menganalisis posisi… ini bisa memakan waktu sebentar.</div>');
+    try {
+      const r = await api('/api/games/' + S.game.id + '/analyze');
+      const side = (n, s) => `<b>${n} · ${s.accuracy == null ? '—' : s.accuracy + '%'}</b><br><span class="muted">${s.excellent} excellent · ${s.good} good · ${s.inaccuracies} inaccuracies · ${s.mistakes} mistakes · ${s.blunders} blunders<br>${esc(s.style)}</span>`;
+      sheet(`<h2>🧠 HASIL ANALISIS</h2>${side('Putih', r.summary.white)}<br><br>${side('Hitam', r.summary.black)}<p class="tag">${esc(r.comparison)}</p><button class="btn alt" data-act="close">TUTUP</button>`);
+    } catch (e) { sheet(`<h2>🧠 ANALISIS</h2><div class="muted">${esc(e.message)}</div><button class="btn alt" data-act="close">TUTUP</button>`); }
+  }
 };
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = ACT[el.dataset.act]; if (fn) guard(() => fn(el));
+});
 
-async function pollGame(id){
-try{
-const r=await api('/api/games/'+id);
-game=r.game;
-render();
-if(game.status==='waiting')setTimeout(()=>pollGame(id),2500);
-}catch(e){$('status').textContent=e.message}
-}
-
-$('invite').onclick=async()=>{
-try{
-const r=await api('/api/invite','POST');
-$('inviteOut').innerHTML=`Kode undangan: <b>${r.id}</b><br><button class="btn alt" id="copy">SALIN KODE</button>`;
-$('copy').onclick=()=>navigator.clipboard?.writeText(r.id);
-}catch(e){tg?.showAlert(e.message)}
-};
-
-$('join').onclick=async()=>{
-const id=prompt('Masukkan kode undangan');
-if(!id)return;
-try{
-const r=await api('/api/join','POST',{id});
-game=r.game;
-show('game');
-render();
-}catch(e){tg?.showAlert(e.message)}
-};
-
-$('refresh').onclick=async()=>{
-try{
-const r=await api('/api/games/'+game.id);
-game=r.game;
-render();
-}catch(e){tg?.showAlert(e.message)}
-};
-
-$('back').onclick=()=>show('home');
-
-$('top').onclick=async()=>{
-try{
-const r=await fetch(API+'/api/leaderboard').then(x=>x.json());
-$('leaders').innerHTML=r.players.map((p,i)=>`<div class="move">${i+1}. ${String(p.name).replace(/[<&>]/g,'')} — <b>${p.rating} Elo</b> · ${p.wins} menang</div>`).join('')||'Belum ada pemain';
-show('leader');
-}catch(e){tg?.showAlert(e.message)}
-};
-
-$('closeTop').onclick=()=>show('home');
-
-$('analysis').onclick=async()=>{
-try{
-$('analysisOut').textContent='Menganalisis posisi dengan Stockfish…';
-const r=await api('/api/games/'+game.id+'/analyze');
-$('analysisOut').innerHTML=`<h3>HASIL ANALISIS</h3>
-<b>Putih · ${r.summary.white.accuracy??'—'}%</b> — ${r.summary.white.excellent} excellent, ${r.summary.white.inaccuracies} inaccuracies, ${r.summary.white.mistakes} mistakes, ${r.summary.white.blunders} blunders<br>
-<small>Gaya: ${r.summary.white.style} · Capture ${r.summary.white.captures} · Check ${r.summary.white.checks} · Rokade ${r.summary.white.castles}</small><br>
-<b>Hitam · ${r.summary.black.accuracy??'—'}%</b> — ${r.summary.black.excellent} excellent, ${r.summary.black.inaccuracies} inaccuracies, ${r.summary.black.mistakes} mistakes, ${r.summary.black.blunders} blunders<br>
-<small>Gaya: ${r.summary.black.style} · Capture ${r.summary.black.captures} · Check ${r.summary.black.checks} · Rokade ${r.summary.black.castles}</small>
-<p class="tag">${r.comparison}</p><small>${r.note}</small>`;
-}catch(e){
-$('analysisOut').textContent=e.message+' (Pastikan Stockfish terpasang pada server.)';
-}
-};
-
-(async()=>{
-if(!initData){
-$('status').textContent='Buka Mini App dari tombol bot Telegram agar autentikasi aktif.';
-$('match').disabled=true;
-$('invite').disabled=true;
-$('join').disabled=true;
-}else{
-try{
-const r=await api('/api/me');
-$('rating').textContent=r.player.rating+' ELO';
-}catch(e){$('status').textContent=e.message}
-}
+/* ---------- start ---------- */
+(async function boot() {
+  const minSplash = new Promise(r => setTimeout(r, 1500));
+  let err = '';
+  if (!initData) err = 'Buka Mini App lewat tombol bot Telegram agar login otomatis aktif.';
+  else {
+    try {
+      const [me, cfg] = await Promise.all([api('/api/me'), fetch(API + '/api/config').then(r => r.json()).catch(() => ({}))]);
+      S.me = me.player; S.cfg = cfg || {};
+      if (me.active) S.active = me.active;
+      S.lobby = await api('/api/lobby').catch(() => null);
+      connect();
+    } catch (e) { err = e.message; }
+  }
+  await minSplash;
+  $('splash').classList.add('out'); setTimeout(() => $('splash').remove(), 600);
+  if (err) { show('dash'); $('activeBox').innerHTML = `<div class="banner" style="background:#3a2326;border-color:#7b3a3f"><b>⚠️ ${esc(err)}</b></div>`; document.querySelectorAll('.card .btn').forEach(b => b.disabled = true); return; }
+  // tautan grup: startapp=g_KODE → langsung masuk lobi itu
+  const m = /^g_([A-Za-z0-9]+)$/.exec(startParam);
+  if (m) { try { await doJoin(m[1]); return; } catch (e) { toast(e.message); } }
+  if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); return; }
+  show('dash');
 })();
 </script>
 </body>
