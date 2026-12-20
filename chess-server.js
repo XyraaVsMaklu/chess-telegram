@@ -13,7 +13,10 @@ const { Chess } = require('chess.js');
 // ========================================
 
 const ROOT = __dirname;
-const DATA = path.join(ROOT, 'database', 'chess-arena.json');
+const DATA = path.join(process.env.CHESS_DATA_DIR || path.join(ROOT, 'database'), 'chess-arena.json');
+const BOT_USERNAME = (process.env.CHESS_BOT_USERNAME || '').replace(/^@/, '');
+const APP_NAME = process.env.CHESS_APP_NAME || '';
+const ALLOW_DEV = process.env.CHESS_ALLOW_DEV === '1'; // hanya untuk tes lokal
 const WEB = path.join(ROOT, 'chess-web');
 const PORT = Number(process.env.CHESS_PORT || process.env.PORT || 8080);
 const TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
@@ -35,6 +38,11 @@ try {
   }
 } catch (e) {
   console.error('Database load error:', e.message);
+}
+
+// Lobi yang menunggu tidak dibawa melewati restart (host sudah offline).
+for (const [id, g] of Object.entries(db.games)) {
+  if (g.status === 'waiting') delete db.games[id];
 }
 
 // Restore active chess games after server restart.
@@ -86,7 +94,9 @@ function cors(req, res) {
 
 function save() {
   fs.mkdirSync(path.dirname(DATA), { recursive: true });
-  fs.writeFileSync(DATA, JSON.stringify(db, null, 2));
+  const tmp = DATA + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, (k, v) => (k === 'chess' ? undefined : v)));
+  fs.renameSync(tmp, DATA);
 }
 
 // ========================================
@@ -132,6 +142,11 @@ function read(req) {
 // ========================================
 
 function verify(initData) {
+  if (ALLOW_DEV && typeof initData === 'string' && initData.startsWith('dev:')) {
+    const [, id, name] = initData.split(':');
+    return id ? { id, first_name: name || 'Dev' + id } : null;
+  }
+
   if (!TOKEN || !initData) return null;
 
   try {
@@ -168,7 +183,7 @@ function verify(initData) {
     const authDate = Number(p.get('auth_date') || 0);
     const now = Math.floor(Date.now() / 1000);
 
-    if (!authDate || authDate > now + 60 || now - authDate > 86400) {
+    if (!authDate || authDate > now + 60 || now - authDate > Number(process.env.CHESS_AUTH_MAX_AGE || 604800)) {
       return null;
     }
 
@@ -206,6 +221,7 @@ function player(u) {
   } else {
     db.players[id].name = name;
   }
+  if (u.photo_url) db.players[id].photo = u.photo_url;
 
   return db.players[id];
 }
@@ -214,35 +230,156 @@ function player(u) {
 // GAME DATA
 // ========================================
 
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function genId() {
+  for (;;) {
+    let id = '';
+    for (let i = 0; i < 6; i++) id += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+    if (!db.games[id]) return id;
+  }
+}
+
+function pinfo(id) {
+  const p = db.players[id];
+  return p
+    ? { id: p.id, name: p.name, rating: p.rating, photo: p.photo || null }
+    : { id: String(id), name: 'Player', rating: 1000, photo: null };
+}
+
 function cleanGame(g) {
+  const moves = g.moves || [];
+  const last = moves[moves.length - 1];
+
   return {
     id: g.id,
-    fen: g.chess ? g.chess.fen() : null,
+    fen: g.chess ? g.chess.fen() : START_FEN,
     turn: g.chess ? g.chess.turn() : 'w',
     status: g.status,
+    public: !!g.public,
     white: g.white,
     black: g.black,
-    moves: g.moves || [],
+    players: {
+      w: g.white ? pinfo(g.white) : null,
+      b: g.black ? pinfo(g.black) : null
+    },
+    moves,
+    check: g.chess ? g.chess.isCheck() : false,
+    lastMove: last ? { from: last.from, to: last.to } : null,
     result: g.result,
+    reason: g.reason || null,
     createdAt: g.createdAt
   };
 }
 
-function finish(g) {
-  if (!g.chess || !g.chess.isGameOver() || g.status !== 'playing') {
-    return;
+// ========================================
+// REALTIME (Server-Sent Events) + PRESENCE
+// ========================================
+
+const clients = new Set();
+
+function sse(c, event, data) {
+  try {
+    c.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  } catch (e) {}
+}
+
+function isOnline(uid) {
+  for (const c of clients) if (c.uid === uid) return true;
+  return false;
+}
+
+function pushGame(g) {
+  const view = cleanGame(g);
+
+  for (const c of clients) {
+    if (c.uid === g.white || c.uid === g.black) sse(c, 'game', view);
+  }
+}
+
+function lobbyData() {
+  const seen = new Set();
+  const onlinePlayers = [];
+
+  for (const c of clients) {
+    if (seen.has(c.uid)) continue;
+    seen.add(c.uid);
+    if (onlinePlayers.length < 40) onlinePlayers.push(pinfo(c.uid));
+  }
+
+  const games = Object.values(db.games);
+
+  return {
+    lobbies: games
+      .filter(g => g.status === 'waiting' && g.public)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map(g => ({ id: g.id, host: pinfo(g.white), createdAt: g.createdAt })),
+    online: seen.size,
+    onlinePlayers,
+    playing: games.filter(g => g.status === 'playing').length
+  };
+}
+
+let lobbyTimer = null;
+
+function broadcastLobby() {
+  if (lobbyTimer) return;
+
+  lobbyTimer = setTimeout(() => {
+    lobbyTimer = null;
+    const data = lobbyData();
+    for (const c of clients) sse(c, 'lobby', data);
+  }, 250);
+}
+
+function activeGame(uid) {
+  const list = Object.values(db.games).filter(g =>
+    (g.status === 'playing' || g.status === 'waiting') &&
+    (g.white === uid || g.black === uid)
+  );
+
+  return list.find(g => g.status === 'playing') || list[0] || null;
+}
+
+function dropOwnLobbies(uid) {
+  for (const [id, g] of Object.entries(db.games)) {
+    if (g.status === 'waiting' && g.white === uid) delete db.games[id];
+  }
+}
+
+function startGame(g, blackId) {
+  g.black = blackId;
+  g.status = 'playing';
+  g.chess = new Chess();
+  g.startedAt = Date.now();
+}
+
+function finish(g, forced) {
+  if (g.status !== 'playing') return;
+
+  if (forced) {
+    g.result = forced.result;
+    g.reason = forced.reason;
+  } else {
+    if (!g.chess || !g.chess.isGameOver()) return;
+
+    g.result = g.chess.isCheckmate()
+      ? (g.chess.turn() === 'w' ? 'black' : 'white')
+      : 'draw';
+
+    g.reason = g.chess.isCheckmate()
+      ? 'checkmate'
+      : (g.chess.isStalemate() ? 'stalemate' : 'draw');
   }
 
   g.status = 'finished';
-
-  g.result = g.chess.isCheckmate()
-    ? (g.chess.turn() === 'w' ? 'black' : 'white')
-    : 'draw';
+  g.finishedAt = Date.now();
 
   const w = db.players[g.white];
   const b = db.players[g.black];
 
-  if (w && b) {
+  if (w && b && g.result !== 'aborted') {
     w.games++;
     b.games++;
 
@@ -264,6 +401,8 @@ function finish(g) {
   }
 
   save();
+  pushGame(g);
+  broadcastLobby();
 }
 
 // ========================================
@@ -568,30 +707,89 @@ const server = http.createServer(async (req, res) => {
       const me = player(user);
       save();
 
+      const ag = activeGame(String(user.id));
+
       return send(res, 200, {
-        player: me
+        player: me,
+        active: ag ? cleanGame(ag) : null
       });
+    }
+
+    // CONFIG (untuk tautan bagikan)
+    if (u.pathname === '/api/config' && req.method === 'GET') {
+      return send(res, 200, {
+        botUsername: BOT_USERNAME,
+        appName: APP_NAME
+      });
+    }
+
+    // REALTIME STREAM
+    if (u.pathname === '/api/stream' && req.method === 'GET') {
+      player(user);
+
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        'connection': 'keep-alive',
+        'x-accel-buffering': 'no'
+      });
+
+      res.write('retry: 2000\n\n');
+
+      const c = { res, uid: String(user.id) };
+      clients.add(c);
+
+      sse(c, 'lobby', lobbyData());
+
+      const ag = activeGame(c.uid);
+      if (ag) sse(c, 'game', cleanGame(ag));
+
+      broadcastLobby();
+
+      const hb = setInterval(() => {
+        try { res.write(': hb\n\n'); } catch (e) {}
+      }, 20000);
+
+      req.on('close', () => {
+        clearInterval(hb);
+        clients.delete(c);
+        broadcastLobby();
+      });
+
+      return;
+    }
+
+    // LOBBY (fallback polling)
+    if (u.pathname === '/api/lobby' && req.method === 'GET') {
+      player(user);
+      return send(res, 200, lobbyData());
     }
 
     // MATCHMAKING
     if (u.pathname === '/api/matchmake' && req.method === 'POST') {
-      const me = player(user);
+      const uid = String(user.id);
+      player(user);
 
-      let g = Object.values(db.games).find(x =>
-        x.status === 'waiting' &&
-        x.white !== String(user.id)
-      );
+      const existing = activeGame(uid);
+
+      if (existing) {
+        return send(res, 200, { game: cleanGame(existing) });
+      }
+
+      let g = Object.values(db.games)
+        .filter(x => x.status === 'waiting' && x.public && x.white !== uid)
+        .sort((a, b) => a.createdAt - b.createdAt)[0];
 
       if (g) {
-        g.black = String(user.id);
-        g.status = 'playing';
+        startGame(g, uid);
       } else {
-        const id = crypto.randomUUID();
+        const id = genId();
 
         g = db.games[id] = {
           id,
-          white: String(user.id),
+          white: uid,
           black: null,
+          public: true,
           status: 'waiting',
           createdAt: Date.now(),
           moves: [],
@@ -599,33 +797,38 @@ const server = http.createServer(async (req, res) => {
         };
       }
 
-      if (g.status === 'playing') {
-        g.chess = new Chess();
-      }
-
       save();
+      pushGame(g);
+      broadcastLobby();
 
-      return send(res, 200, {
-        game: g.status === 'playing'
-          ? cleanGame(g)
-          : {
-              id: g.id,
-              status: 'waiting',
-              white: g.white
-            }
-      });
+      return send(res, 200, { game: cleanGame(g) });
     }
 
-    // CREATE INVITATION
-    if (u.pathname === '/api/invite' && req.method === 'POST') {
+    // CREATE LOBBY / INVITATION
+    if (
+      (u.pathname === '/api/invite' || u.pathname === '/api/lobby/create') &&
+      req.method === 'POST'
+    ) {
+      const uid = String(user.id);
       player(user);
 
-      const id = crypto.randomUUID();
+      const playing = activeGame(uid);
 
-      db.games[id] = {
+      if (playing && playing.status === 'playing') {
+        return send(res, 409, {
+          error: 'Selesaikan pertandingan yang sedang berjalan dulu.'
+        });
+      }
+
+      dropOwnLobbies(uid);
+
+      const id = genId();
+
+      const g = db.games[id] = {
         id,
-        white: String(user.id),
+        white: uid,
         black: null,
+        public: !!req.body.public,
         status: 'waiting',
         createdAt: Date.now(),
         moves: [],
@@ -633,40 +836,67 @@ const server = http.createServer(async (req, res) => {
       };
 
       save();
+      pushGame(g);
+      broadcastLobby();
 
-      return send(res, 200, { id });
+      return send(res, 200, { id, game: cleanGame(g) });
     }
 
-    // JOIN INVITATION
-    if (u.pathname === '/api/join' && req.method === 'POST') {
+    // CANCEL OWN LOBBY
+    if (u.pathname === '/api/cancel' && req.method === 'POST') {
+      dropOwnLobbies(String(user.id));
+      save();
+      broadcastLobby();
+
+      return send(res, 200, { ok: true });
+    }
+
+    // JOIN LOBBY / INVITATION
+    if (
+      (u.pathname === '/api/join' || u.pathname === '/api/lobby/join') &&
+      req.method === 'POST'
+    ) {
+      const uid = String(user.id);
       player(user);
 
-      const g = db.games[req.body.id];
+      const raw = String(req.body.id || '').trim();
+      const g = db.games[raw] || db.games[raw.toUpperCase()];
 
-      if (
-        !g ||
-        g.status !== 'waiting' ||
-        g.white === String(user.id)
-      ) {
+      if (g && g.status === 'playing' && (g.white === uid || g.black === uid)) {
+        return send(res, 200, { game: cleanGame(g) });
+      }
+
+      if (!g || g.status !== 'waiting') {
         return send(res, 404, {
-          error: 'Invite unavailable'
+          error: 'Lobi tidak tersedia atau sudah penuh'
         });
       }
 
-      g.black = String(user.id);
-      g.status = 'playing';
-      g.chess = new Chess();
+      if (g.white === uid) {
+        return send(res, 200, { game: cleanGame(g) });
+      }
+
+      const playing = activeGame(uid);
+
+      if (playing && playing.status === 'playing') {
+        return send(res, 409, {
+          error: 'Selesaikan pertandingan yang sedang berjalan dulu.'
+        });
+      }
+
+      dropOwnLobbies(uid);
+      startGame(g, uid);
 
       save();
+      pushGame(g);
+      broadcastLobby();
 
-      return send(res, 200, {
-        game: cleanGame(g)
-      });
+      return send(res, 200, { game: cleanGame(g) });
     }
 
     // GAME ROUTES
     const gm = u.pathname.match(
-      /^\/api\/games\/([^/]+)(?:\/(move|analyze|legal))?$/
+      /^\/api\/games\/([^/]+)(?:\/(move|analyze|legal|resign))?$/
     );
 
     if (gm) {
@@ -757,6 +987,8 @@ const server = http.createServer(async (req, res) => {
 
           finish(g);
           save();
+          pushGame(g);
+          broadcastLobby();
 
           return send(res, 200, {
             game: cleanGame(g)
@@ -766,6 +998,26 @@ const server = http.createServer(async (req, res) => {
             error: 'Illegal move'
           });
         }
+      }
+
+      // RESIGN
+      if (gm[2] === 'resign' && req.method === 'POST') {
+        if (g.status !== 'playing') {
+          return send(res, 409, {
+            error: 'Game is not active'
+          });
+        }
+
+        const me = String(user.id) === g.white ? 'white' : 'black';
+
+        finish(
+          g,
+          g.moves.length < 2
+            ? { result: 'aborted', reason: 'aborted' }
+            : { result: me === 'white' ? 'black' : 'white', reason: 'resign' }
+        );
+
+        return send(res, 200, { game: cleanGame(g) });
       }
 
       // STOCKFISH ANALYSIS
@@ -824,6 +1076,9 @@ const server = http.createServer(async (req, res) => {
       type = 'application/json; charset=utf-8';
     }
 
+    if (file.endsWith('.png')) type = 'image/png';
+    if (file.endsWith('.svg')) type = 'image/svg+xml';
+
     res.writeHead(200, {
       'content-type': type,
       'cache-control': 'no-store'
@@ -836,6 +1091,32 @@ const server = http.createServer(async (req, res) => {
 // ========================================
 // START SERVER
 // ========================================
+
+// Bersihkan lobi basi: host offline > 60 detik atau umur > 20 menit.
+setInterval(() => {
+  const now = Date.now();
+  let changed = false;
+
+  for (const [id, g] of Object.entries(db.games)) {
+    if (g.status !== 'waiting') continue;
+
+    if (g.public && !isOnline(g.white)) {
+      g.offlineSince = g.offlineSince || now;
+    } else {
+      g.offlineSince = null;
+    }
+
+    if ((g.offlineSince && now - g.offlineSince > 60000) || now - g.createdAt > 20 * 60000) {
+      delete db.games[id];
+      changed = true;
+    }
+  }
+
+  if (changed) broadcastLobby();
+}, 15000);
+
+process.on('uncaughtException', e => console.error('uncaught:', e));
+process.on('unhandledRejection', e => console.error('unhandled:', e));
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
