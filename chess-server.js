@@ -421,6 +421,13 @@ function rankOf(id) {
   return index < 0 ? null : index + 1;
 }
 
+function titleForRank(rank) {
+  if (rank === 1) return 'THE KING CHESS';
+  if (rank === 2) return 'THE ROYAL KNIGHT';
+  if (rank === 3) return 'CHESS PRODIGY';
+  return '';
+}
+
 function telegramHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 }
@@ -950,7 +957,7 @@ const server = http.createServer(async (req, res) => {
     // LEADERBOARD
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
-        players: rankedPlayers().slice(0, 50).map(p => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null })),
+        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1) })),
         updates: db.updates.slice(0, 20)
       });
     }
@@ -970,7 +977,7 @@ const server = http.createServer(async (req, res) => {
           gameUsername: target.gameUsername || '', telegramUsername: target.telegramUsername || '',
           bio: target.bio || '', photo: target.photo || null, coverPhoto: target.coverPhoto || '',
           joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
-          rank, wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
+          rank, title: titleForRank(rank), wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
           draws: Number(target.draws) || 0, games: Number(target.games) || 0,
           history
         }
