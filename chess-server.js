@@ -950,7 +950,7 @@ const server = http.createServer(async (req, res) => {
     // LEADERBOARD
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
-        players: rankedPlayers().slice(0, 50),
+        players: rankedPlayers().slice(0, 50).map(p => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null })),
         updates: db.updates.slice(0, 20)
       });
     }
