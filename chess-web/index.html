@@ -92,6 +92,31 @@ button{cursor:pointer;font-family:inherit}
 .move{padding:6px 2px;border-bottom:2px dashed #d8d2c2;font-size:13px;display:flex;gap:8px;align-items:center}
 .move span.n{width:22px;color:var(--muted)}
 .move b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Multi-colour controls and interaction feedback */
+.stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.stat-card{min-width:0;border:3px solid var(--line);padding:12px;box-shadow:4px 4px 0 var(--line);color:#101010}
+.stat-card.blue{background:linear-gradient(145deg,#66caff,#1685f8)}
+.stat-card.green{background:linear-gradient(145deg,#64e99a,#23b95e)}
+.stat-card.red{background:linear-gradient(145deg,#ff8799,#ef3455)}
+.stat-card.yellow{background:linear-gradient(145deg,#ffe76b,#ffc400)}
+.stat-card .label{font-size:12px;font-weight:850;letter-spacing:.2px}
+.stat-card strong{display:block;font-size:26px;line-height:1.15;margin-top:5px;font-weight:950;font-variant-numeric:tabular-nums}
+.btn{position:relative;overflow:hidden;transition:transform .13s ease,box-shadow .13s ease,filter .13s ease}
+.btn:active{transform:translate(3px,3px) scale(.985);box-shadow:0 0 0 var(--line);filter:brightness(.92)}
+.btn:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+.btn[data-act=quick],.btn[data-act=watch],.btn[data-act=join]{background:linear-gradient(135deg,#53c5ff,#0874e8);color:#fff}
+.btn[data-act=challenge],.btn.danger{background:linear-gradient(135deg,#ff8295,#ed3157);color:#fff}
+.btn[data-act=top],.btn[data-act=analysis]{background:linear-gradient(135deg,#ffe86c,#ffc400);color:#101010}
+.btn.ok,.btn[data-act=timeAccept]{background:linear-gradient(135deg,#62e99a,#16ad55);color:#101010}
+.btn.alt{background:linear-gradient(135deg,#fff,#e9edf5)}
+.btn:disabled{filter:grayscale(.35);cursor:wait}
+.sq.origin{animation:square-origin .48s ease both}.sq.destination{animation:square-arrive .55s cubic-bezier(.2,.8,.2,1) both}.sq.destination.capture{animation:capture-flash .62s ease both}
+.pc.moved{animation:piece-hop .52s cubic-bezier(.2,.8,.25,1) both}
+@keyframes square-origin{0%{box-shadow:inset 0 0 0 0 #1685f8}45%{box-shadow:inset 0 0 0 5px #1685f8}100%{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes square-arrive{0%{box-shadow:inset 0 0 0 0 #23c55e}45%{box-shadow:inset 0 0 0 5px #23c55e}100%{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes capture-flash{0%{filter:brightness(1)}25%{filter:brightness(1.5) saturate(1.5)}100%{filter:brightness(1)}}
+@keyframes piece-hop{0%{transform:translateY(-18%) scale(.78);opacity:.45}60%{transform:translateY(3%) scale(1.18);opacity:1}100%{transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -110,7 +135,12 @@ button{cursor:pointer;font-family:inherit}
 <span class="pill" id="rating">1000 ELO</span>
 </div>
 
-<div id="activeBox"></div>
+<section class="stats-grid" aria-label="Statistik pertandingan">
+<div class="stat-card blue"><div class="label">🏆 Rating</div><strong id="statRating">1000</strong></div>
+<div class="stat-card green"><div class="label">♟ Online</div><strong id="statOnline">0</strong></div>
+<div class="stat-card red"><div class="label">● Live</div><strong id="statLive">0</strong></div>
+<div class="stat-card yellow"><div class="label">☷ Lobi</div><strong id="statLobbies">0</strong></div>
+</section><div id="activeBox"></div>
 
 <section class="card">
 <button class="btn" data-act="quick">♟ CARI LAWAN</button>
@@ -185,7 +215,7 @@ const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null, clockAt: Date.now(), spectator: false, room: null, challengeUsername: '' };
+const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null, clockAt: Date.now(), spectator: false, room: null, challengeUsername: '', lastAnimation: null };
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', timeout: 'Waktu habis', timeout_draw: 'Waktu habis · seri karena lawan tidak dapat melakukan skakmat', stalemate: 'Stalemate', draw: 'Remis', aborted: 'Dibatalkan' };
 
@@ -255,6 +285,14 @@ function onGame(g) {
 
   if (S.game && S.game.id === g.id) {
     const prev = S.game;
+    if (g.moves.length > prev.moves.length) {
+      const mv = g.moves[g.moves.length - 1];
+      if (mv) {
+        const animation = { from: mv.from, to: mv.to, captured: !!mv.captured };
+        S.lastAnimation = animation;
+        setTimeout(() => { if (S.lastAnimation === animation) { S.lastAnimation = null; if (S.view === 'game') renderGame(); } }, 720);
+      }
+    }
     S.game = g;
     if (g.moves.length !== prev.moves.length) { S.sel = null; S.legalMap = {}; haptic(); }
     if (prev.status !== 'finished' && g.status === 'finished') { haptic('ok'); }
@@ -278,6 +316,10 @@ function openGame(g) {
 function renderDash() {
   const L = S.lobby || { lobbies: [], online: 0, onlinePlayers: [], playing: 0 };
   $('onlineN').textContent = L.online;
+  $('statRating').textContent = S.me && S.me.rating != null ? S.me.rating : 1000;
+  $('statOnline').textContent = L.online || 0;
+  $('statLive').textContent = (L.liveGames || []).length;
+  $('statLobbies').textContent = (L.lobbies || []).length;
   $('playingN').textContent = L.playing ? L.playing + ' game berlangsung' : '';
   const mine = S.active;
   $('activeBox').innerHTML = mine ? `<div class="banner"><b>${mine.status === 'playing' ? '♟ Pertandingan berjalan' : mine.status === 'negotiating' ? '⏱ Menunggu kesepakatan waktu' : '⏳ Lobimu menunggu lawan'}</b>
@@ -344,10 +386,12 @@ function renderGame() {
     const light = (f.charCodeAt(0) - 97 + r) % 2 === 1;
     let cls = 'sq ' + (light ? 'l' : 'd');
     if (g.lastMove && (g.lastMove.from === sq || g.lastMove.to === sq)) cls += ' last';
+    if (S.lastAnimation && S.lastAnimation.from === sq) cls += ' origin';
+    if (S.lastAnimation && S.lastAnimation.to === sq) cls += ' destination' + (S.lastAnimation.captured ? ' capture' : '');
     if (S.sel === sq) cls += ' sel';
     if (kingSq === sq) cls += ' chk';
     if (legal[sq]) cls += p ? ' cap' : ' hint';
-    html += `<div class="${cls}" data-sq="${sq}">${fi === 0 ? `<span class="c r">${r}</span>` : ''}${ri === 7 ? `<span class="c f">${f}</span>` : ''}${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}">${GLYPH[p.toLowerCase()]}\uFE0E</span>` : ''}</div>`;
+    html += `<div class="${cls}" data-sq="${sq}">${fi === 0 ? `<span class="c r">${r}</span>` : ''}${ri === 7 ? `<span class="c f">${f}</span>` : ''}${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}${S.lastAnimation && S.lastAnimation.to === sq ? ' moved' : ''}">${GLYPH[p.toLowerCase()]}\uFE0E</span>` : ''}</div>`;
   }));
   $('board').innerHTML = html;
 
@@ -382,7 +426,18 @@ function renderSocial() {
   if (!box || !S.game || (S.game.status !== 'playing' && S.game.status !== 'finished')) return;
   const room = S.room || { viewers: [], viewerCount: 0, game: S.game };
   const comments = (room.game && room.game.comments) || S.game.comments || [];
-  box.innerHTML = `<h2><span>👁 PENONTON (${room.viewerCount || 0})</span><span class="watchpill">${S.spectator ? 'MODE PENONTON' : 'RUANG DISKUSI'}</span></h2><div class="viewers">${(room.viewers || []).map(p => `<div class="chip">${avatar(p,'sm')}<span>${esc(p.name)}</span></div>`).join('') || '<span class="muted">Belum ada penonton lain.</span>'}</div><h2>💬 KOMENTAR ROOM</h2><div class="commentlist">${comments.map(c => `<div class="comment">${avatar(c.user,'sm')}<div class="txt"><b>${esc(c.user && c.user.name || 'Pemain')}</b><span>${esc(c.message)}</span></div></div>`).join('') || '<div class="empty">Belum ada komentar. Mulai diskusi dengan sopan.</div>'}</div>${S.game.status === 'playing' ? '<div class="commentform"><input id="commentInput" maxlength="300" placeholder="Tulis komentar untuk room ini..."><button class="btn sm" data-act="sendComment">KIRIM</button></div>' : '<div class="muted">Pertandingan telah selesai. Komentar hanya dapat dibaca.</div>'}`;
+  // Keep the input DOM stable across board/SSE updates; preserve mobile keyboard and draft.
+  if (!box.dataset.ready) {
+    box.innerHTML = '<h2><span id="viewerHeading">👁 PENONTON (0)</span><span class="watchpill" id="roomMode"></span></h2><div class="viewers" id="viewersList"></div><h2>💬 KOMENTAR ROOM</h2><div class="commentlist" id="commentList" aria-live="polite"></div><div class="commentform" id="commentForm"><input id="commentInput" maxlength="300" placeholder="Tulis komentar untuk room ini..." autocomplete="off"><button class="btn sm" data-act="sendComment" type="button">KIRIM</button></div><div class="muted hidden" id="commentReadOnly">Pertandingan telah selesai. Komentar hanya dapat dibaca.</div>';
+    box.dataset.ready = '1';
+  }
+  $('viewerHeading').textContent = '👁 PENONTON (' + (room.viewerCount || 0) + ')';
+  $('roomMode').textContent = S.spectator ? 'MODE PENONTON' : 'RUANG DISKUSI';
+  $('viewersList').innerHTML = (room.viewers || []).map(p => '<div class="chip">' + avatar(p,'sm') + '<span>' + esc(p.name) + '</span></div>').join('') || '<span class="muted">Belum ada penonton lain.</span>';
+  $('commentList').innerHTML = comments.map(c => '<div class="comment">' + avatar(c.user,'sm') + '<div class="txt"><b>' + esc(c.user && c.user.name || 'Pemain') + '</b><span>' + esc(c.message) + '</span></div></div>').join('') || '<div class="empty">Belum ada komentar. Mulai diskusi dengan sopan.</div>';
+  const active = S.game.status === 'playing';
+  $('commentForm').classList.toggle('hidden', !active);
+  $('commentReadOnly').classList.toggle('hidden', active);
 }
 async function openWatch(id) {
   const r = await api('/api/games/' + id + '/watch', 'POST', { action: 'join' });
@@ -453,7 +508,12 @@ const ACT = {
   challenge() { sheet(`<h2>⚔️ TANTANG SESEORANG</h2><p class="muted">Masukkan username Telegram lawan yang ingin kamu tantang.</p><input id="challengeUser" placeholder="@username" autocomplete="off" style="letter-spacing:0;text-align:left;font-size:16px"><p class="muted">Durasi yang diajukan</p><div class="row"><button class="btn alt" data-act="challengeTime" data-minutes="5">5 MENIT</button><button class="btn alt" data-act="challengeTime" data-minutes="10">10 MENIT</button></div><div class="row"><button class="btn alt" data-act="challengeTime" data-minutes="15">15 MENIT</button><button class="btn alt" data-act="challengeTime" data-minutes="30">30 MENIT</button></div><button class="btn danger" data-act="close">BATAL</button>`); },
   async challengeTime(el) { const username = ($('challengeUser').value || '').trim().replace(/^@/,''); if (!username) return toast('Masukkan username lawan terlebih dahulu.'); S.challengeUsername = username; const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/challenge','POST',{username,minutes}); if (r.needsStart) { sheet(`<div style="text-align:center;font-size:54px;margin:10px">❗</div><h2 style="justify-content:center">LAWAN BELUM TERDETEKSI</h2><p class="muted" style="text-align:center">@${esc(username)} belum terdeteksi pernah membuka bot/Chess Arena. Minta lawan mengirim /start ke bot terlebih dahulu, lalu coba tantang kembali.</p><button class="btn" data-act="openChallengeChat">BUKA CHAT @${esc(username)}</button><button class="btn alt" data-act="close">TUTUP</button>`); return; } S.active = r.game; openGame(r.game); toast('Tantangan berhasil dikirim.'); },
   openChallengeChat() { const text = 'Hai aku menantangmu di permainan catur! temui aku di loby pecundang payah!, ayo mulai dengan menekan username bot catur yang canggih ini! @Xyraatzy_bot_agent'; const url = 'https://t.me/' + encodeURIComponent(S.challengeUsername) + '?text=' + encodeURIComponent(text); if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else location.href = url; },
-  async sendComment() { const input = $('commentInput'); const message = input && input.value.trim(); if (!message) return; const r = await api('/api/games/' + S.game.id + '/comments','POST',{message}); if (S.room) S.room.game.comments = r.comments; S.game.comments = r.comments; renderSocial(); },
+  async sendComment() {
+    const input = $('commentInput'); const message = input && input.value.trim(); if (!message || !S.game) return;
+    const draft = input.value; const button = document.querySelector('[data-act="sendComment"]'); if (button) button.disabled = true;
+    try { const r = await api('/api/games/' + S.game.id + '/comments','POST',{message}); if (S.room) S.room.game.comments = r.comments; S.game.comments = r.comments; if (input && input.value === draft) input.value = ''; renderSocial(); }
+    finally { if (button) button.disabled = false; }
+  },
   async quickTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/matchmake','POST',{minutes}); S.legalMap = {}; openGame(r.game); },
   async lobbyTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/lobby/create','POST',{public:true,minutes}); openGame(r.game); },
   async inviteTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/lobby/create','POST',{public:false,minutes}); openGame(r.game); },
@@ -499,6 +559,9 @@ const ACT = {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (fn) guard(() => fn(el));
+});
+document.addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'commentInput' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guard(() => ACT.sendComment()); }
 });
 
 // Tampilan jam dihitung lokal dari snapshot server; keputusan timeout tetap server-side.
