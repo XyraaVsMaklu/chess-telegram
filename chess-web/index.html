@@ -75,8 +75,10 @@ button{cursor:pointer;font-family:inherit}
 .pc.b{color:#1b1b1b;text-shadow:0 1px 1px #fff5}
 .sq.sel .pc{transform:scale(1.12)}
 .status{text-align:center;font-weight:800;color:var(--gold);margin:6px 0;min-height:22px}
+.clockbox{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.clock{background:#101923;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.clock.active{border-color:var(--gold);box-shadow:0 0 12px #e6bd6530}.clock b{display:block;font-size:25px;font-variant-numeric:tabular-nums;color:#f5f6f8}.clock span{font-size:11px;color:var(--muted)}
 .code{font-size:30px;letter-spacing:6px;font-weight:900;text-align:center;color:var(--gold);margin:6px 0}
 .moves{font-size:12px;color:var(--muted);max-height:64px;overflow:auto;padding:4px 2px}
+.liveitem{background:#111923;border:1px solid #2b394b;border-radius:12px;padding:11px;margin:8px 0}.liveitem .muted{margin:3px 0 8px}.social{background:#121b27;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}.viewers{display:flex;gap:7px;overflow:auto;padding:4px 0 8px}.commentlist{max-height:190px;overflow:auto;margin:8px 0}.comment{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #263243}.comment .txt{min-width:0;flex:1;overflow-wrap:anywhere}.comment .txt b{display:block;font-size:12px}.comment .txt span{font-size:13px}.commentform{display:flex;gap:6px}.commentform input{min-width:0;flex:1;background:#0f1722;border:1px solid var(--line);color:#fff;border-radius:10px;padding:11px}.watchpill{font-size:12px;color:var(--muted)}
 .waitbox{text-align:center;padding:6px 0}
 
 /* sheet / modal */
@@ -117,8 +119,14 @@ button{cursor:pointer;font-family:inherit}
 </div>
 <div class="row">
 <button class="btn alt" data-act="joincode">GABUNG KODE</button>
+<button class="btn alt" data-act="challenge">⚔️ TANTANG SESEORANG</button>
 <button class="btn alt" data-act="top">🏆 PERINGKAT</button>
 </div>
+</section>
+
+<section class="card">
+<h2><span>PERTANDINGAN LIVE · BISA DITONTON</span><span class="pill">👁 LIVE</span></h2>
+<div id="liveGames"></div>
 </section>
 
 <section class="card">
@@ -141,7 +149,9 @@ button{cursor:pointer;font-family:inherit}
 <div class="pbar" id="topbar"></div>
 <div class="board-wrap"><div class="board" id="board"></div></div>
 <div class="pbar" id="botbar"></div>
+<div class="clockbox hidden" id="clockBox"><div class="clock" id="whiteClock"><span>PUTIH</span><b>05:00</b></div><div class="clock" id="blackClock"><span>HITAM</span><b>05:00</b></div></div>
 <div class="status" id="status"></div>
+<div id="negotiationBox" class="card hidden"></div>
 <div id="waitBox" class="waitbox hidden">
 <div class="muted">Kode lobi</div>
 <div class="code" id="waitCode"></div>
@@ -153,6 +163,7 @@ button{cursor:pointer;font-family:inherit}
 </div>
 <div id="ctrl" class="row"></div>
 <div class="moves" id="moves"></div>
+<section class="social hidden" id="roomSocial"></section>
 </main>
 
 <div id="sheet" class="hidden"><div class="body" id="sheetBody"></div></div>
@@ -173,9 +184,9 @@ const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null };
+const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null, clockAt: Date.now(), spectator: false, room: null, challengeUsername: '' };
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', stalemate: 'Stalemate', draw: 'Remis', aborted: 'Dibatalkan' };
+const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', timeout: 'Waktu habis', timeout_draw: 'Waktu habis · seri karena lawan tidak dapat melakukan skakmat', stalemate: 'Stalemate', draw: 'Remis', aborted: 'Dibatalkan' };
 
 /* ---------- util ---------- */
 let toastT;
@@ -213,9 +224,11 @@ let es, esFail = 0, pollT;
 function connect() {
   if (!initData) return;
   try { es && es.close(); } catch (e) {}
-  es = new EventSource(API + '/api/stream?initData=' + encodeURIComponent(initData));
+  const watchParam = S.spectator && S.game ? '&watch=' + encodeURIComponent(S.game.id) : '';
+  es = new EventSource(API + '/api/stream?initData=' + encodeURIComponent(initData) + watchParam);
   es.addEventListener('lobby', e => { S.lobby = JSON.parse(e.data); if (S.view === 'dash') renderDash(); });
   es.addEventListener('game', e => onGame(JSON.parse(e.data)));
+  es.addEventListener('room', e => { const d = JSON.parse(e.data); if (S.game && S.game.id === d.game.id) { S.room = d; if (S.view === 'game') renderSocial(); } });
   es.onopen = () => { esFail = 0; stopPoll(); };
   es.onerror = () => { esFail++; if (es.readyState === 2 || esFail > 2) { startPoll(); setTimeout(() => es.readyState === 2 && connect(), 5000); } };
 }
@@ -226,7 +239,8 @@ function startPoll() {
       S.lobby = await api('/api/lobby');
       if (S.view === 'dash') renderDash();
       const id = (S.game && S.game.status !== 'finished') ? S.game.id : (S.active && S.active.id);
-      if (id) onGame((await api('/api/games/' + id)).game);
+      if (id && !S.spectator) onGame((await api('/api/games/' + id)).game);
+      if (S.spectator && S.game) { const room = await api('/api/games/' + S.game.id + '/watch'); S.room = room; S.game = room.game; if (S.view === 'game') renderGame(); }
     } catch (e) {}
   }, 2500);
 }
@@ -234,24 +248,27 @@ function stopPoll() { clearInterval(pollT); pollT = null; }
 
 function onGame(g) {
   if (S.game && S.game.id === g.id && g.moves.length < S.game.moves.length) return;
-  if (g.status === 'waiting' || g.status === 'playing') S.active = g;
-  else if (S.active && S.active.id === g.id) S.active = null;
+  S.clockAt = Date.now();
+  if (!S.spectator && (g.white === myId || g.black === myId) && (g.status === 'waiting' || g.status === 'negotiating' || g.status === 'playing')) S.active = g;
+  else if (!S.spectator && S.active && S.active.id === g.id) S.active = null;
 
   if (S.game && S.game.id === g.id) {
     const prev = S.game;
     S.game = g;
     if (g.moves.length !== prev.moves.length) { S.sel = null; S.legalMap = {}; haptic(); }
     if (prev.status !== 'finished' && g.status === 'finished') { haptic('ok'); }
-    if (prev.status === 'waiting' && g.status === 'playing') toast('Lawan ditemukan! Selamat bermain.');
-    if (g.status === 'playing' && prev.status === 'waiting' && S.view !== 'game') return openGame(g);
+    if (prev.status === 'waiting' && g.status === 'negotiating') toast('Lawan ditemukan. Sepakati waktu bermain.');
+    if (prev.status === 'negotiating' && g.status === 'playing') toast('Waktu disepakati. Pertandingan dimulai!');
+    if ((g.status === 'negotiating' || g.status === 'playing') && S.view !== 'game') return openGame(g);
     if (S.view === 'game') renderGame(); else if (S.view === 'dash') renderDash();
     return;
   }
-  if (g.status === 'playing' && g.moves.length === 0 && S.view !== 'game') { toast('Lawan ditemukan!'); return openGame(g); }
+  if ((g.status === 'negotiating' || g.status === 'playing') && S.view !== 'game') { toast(g.status === 'negotiating' ? 'Lawan ditemukan. Sepakati waktu bermain.' : 'Lawan ditemukan!'); return openGame(g); }
   if (S.view === 'dash') renderDash();
 }
 function openGame(g) {
-  S.game = g; S.sel = null;
+  S.spectator = false; S.room = null;
+  S.clockAt = Date.now(); S.game = g; if (g.status === 'waiting' || g.status === 'negotiating' || g.status === 'playing') S.active = g; S.sel = null;
   S.flip = g.black === myId;
   show('game');
 }
@@ -262,12 +279,14 @@ function renderDash() {
   $('onlineN').textContent = L.online;
   $('playingN').textContent = L.playing ? L.playing + ' game berlangsung' : '';
   const mine = S.active;
-  $('activeBox').innerHTML = mine ? `<div class="banner"><b>${mine.status === 'playing' ? '♟ Pertandingan berjalan' : '⏳ Lobimu menunggu lawan'}</b>
-<div class="muted" style="margin:4px 0 8px">${mine.status === 'playing' ? 'Kamu masih punya game aktif.' : 'Kode: <b>' + esc(mine.id) + '</b>'}</div>
+  $('activeBox').innerHTML = mine ? `<div class="banner"><b>${mine.status === 'playing' ? '♟ Pertandingan berjalan' : mine.status === 'negotiating' ? '⏱ Menunggu kesepakatan waktu' : '⏳ Lobimu menunggu lawan'}</b>
+<div class="muted" style="margin:4px 0 8px">${mine.status === 'playing' ? 'Kamu masih punya game aktif.' : 'Kode: <b>' + esc(mine.id) + '</b> · ' + (mine.timeControl || 5) + ' menit'}</div>
 <button class="btn sm" data-act="resume">LANJUTKAN</button></div>` : '';
+  const live = L.liveGames || [];
+  $('liveGames').innerHTML = live.length ? live.map(g => `<div class="liveitem"><div class="row" style="align-items:center"><b>♟ ${esc(g.white.name)} vs ${esc(g.black.name)}</b><span class="pill">● LIVE</span></div><div class="muted">Room ${esc(g.id)} · ${g.timeControl} menit · 👁 ${g.viewerCount} penonton</div><button class="btn sm" data-act="watch" data-id="${esc(g.id)}">👁 TONTON LIVE</button></div>`).join('') : '<div class="empty">Belum ada pertandingan publik yang sedang berlangsung.</div>';
   const open = L.lobbies.filter(l => !mine || l.id !== mine.id);
   $('lobbies').innerHTML = open.length ? open.map(l => `<div class="item">${avatar(l.host)}
-<div class="nm"><b>${esc(l.host.name)}</b><span class="muted">${l.host.rating} Elo</span></div>
+<div class="nm"><b>${esc(l.host.name)}</b><span class="muted">${l.host.rating} Elo · ${l.timeControl || 5} menit</span></div>
 <button class="btn sm" data-act="join" data-id="${esc(l.id)}">GABUNG</button></div>`).join('')
     : '<div class="empty">Belum ada lobi terbuka. Tekan <b>Cari Lawan</b> atau <b>Buat Lobi</b> — pemain lain akan langsung melihatnya.</div>';
   $('online').innerHTML = L.onlinePlayers.length ? L.onlinePlayers.map(p => `<div class="chip">${avatar(p, 'sm')}<span>${esc(p.name)}</span></div>`).join('') : '<div class="empty">Belum ada pemain online.</div>';
@@ -279,6 +298,24 @@ function parseFen(fen) {
   const map = {}; const rows = fen.split(' ')[0].split('/');
   rows.forEach((row, i) => { let f = 0; for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { map[String.fromCharCode(97 + f) + (8 - i)] = ch; f++; } } });
   return map;
+}
+function fmtClock(ms) { ms = Math.max(0, Math.ceil(ms / 1000)); const m = Math.floor(ms / 60), sec = ms % 60; return String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0'); }
+function liveClock(g, color) {
+  if (!g.clock) return (Number(g.timeControl) || 5) * 60000;
+  let ms = color === 'w' ? g.clock.white : g.clock.black;
+  if (g.status === 'playing' && g.clock.active === color) ms -= Date.now() - S.clockAt;
+  return Math.max(0, ms);
+}
+function renderClocks(g) {
+  const box = $('clockBox');
+  const active = g.status === 'playing' && !!g.clock;
+  box.classList.toggle('hidden', !g.timeControl && !g.clock);
+  ['w','b'].forEach(color => {
+    const el = $(color === 'w' ? 'whiteClock' : 'blackClock');
+    const value = g.clock ? liveClock(g,color) : (Number(g.timeControl)||5)*60000;
+    el.classList.toggle('active', active && g.clock.active === color);
+    el.querySelector('b').textContent = fmtClock(value);
+  });
 }
 function bar(color, g) {
   const p = g.players[color];
@@ -317,17 +354,42 @@ function renderGame() {
   $('waitBox').classList.toggle('hidden', !waiting);
   $('waitCode').textContent = g.id;
   let st = '';
-  if (waiting) st = g.public ? 'Lobi terbuka — menunggu lawan…' : 'Kirim kode ke temanmu…';
+  if (waiting) st = (g.public ? 'Lobi terbuka — menunggu lawan…' : 'Kirim kode ke temanmu…') + ` · ${g.timeControl || 5} menit`;
+  else if (g.status === 'negotiating') st = 'Lawan ditemukan · menunggu kesepakatan waktu';
   else if (g.status === 'playing') st = my ? (g.turn === my ? (g.check ? 'Skak! Giliranmu' : 'Giliranmu') : 'Giliran lawan…') : (g.turn === 'w' ? 'Giliran putih' : 'Giliran hitam');
   else st = resultText(g, my);
   $('status').textContent = st;
+  renderClocks(g);
+  const nb = $('negotiationBox');
+  if (g.status === 'negotiating' && g.timeProposal) {
+    const mineProposed = String(g.timeProposal.by) === myId;
+    nb.classList.remove('hidden');
+    nb.innerHTML = `<h2>⏱ KESEPAKATAN WAKTU</h2><p><b>${esc(g.players[g.timeProposal.by === g.white ? 'w' : 'b']?.name || 'Lawan')}</b> mengajukan waktu <b class="tag">${g.timeProposal.minutes} menit</b> untuk masing-masing pemain.</p>${mineProposed ? '<div class="muted">Menunggu lawan menyetujui atau mengajukan waktu lain.</div>' : '<div class="row"><button class="btn" data-act="timeAccept">✓ SETUJU</button><button class="btn alt" data-act="timeCounter">✕ TIDAK SETUJU · AJUKAN WAKTU</button></div>'}<button class="btn danger" data-act="cancel">BATALKAN PERTANDINGAN</button>`;
+  } else nb.classList.add('hidden');
 
   let ctrl = '';
-  if (g.status === 'playing') ctrl = '<button class="btn danger" data-act="resign">🏳 MENYERAH</button><button class="btn alt" data-act="flip">⇅ PUTAR</button>';
+  if (g.status === 'playing' && my) ctrl = '<button class="btn danger" data-act="resign">🏳 MENYERAH</button><button class="btn alt" data-act="flip">⇅ PUTAR</button>';
+  else if (g.status === 'playing' && S.spectator) ctrl = '<button class="btn alt" data-act="back">KEMBALI KE DASHBOARD</button>'; 
   else if (g.status === 'finished') ctrl = (g.result !== 'aborted' ? '<button class="btn" data-act="analysis">🧠 ANALISIS</button>' : '') + '<button class="btn alt" data-act="back">KE MENU</button>';
   $('ctrl').innerHTML = ctrl;
   $('moves').innerHTML = g.moves.length ? g.moves.map((m, i) => (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + esc(m.san)).join(' ') : '';
+  $('roomSocial').classList.toggle('hidden', g.status !== 'playing' && g.status !== 'finished');
+  renderSocial();
 }
+function renderSocial() {
+  const box = $('roomSocial');
+  if (!box || !S.game || (S.game.status !== 'playing' && S.game.status !== 'finished')) return;
+  const room = S.room || { viewers: [], viewerCount: 0, game: S.game };
+  const comments = (room.game && room.game.comments) || S.game.comments || [];
+  box.innerHTML = `<h2><span>👁 PENONTON (${room.viewerCount || 0})</span><span class="watchpill">${S.spectator ? 'MODE PENONTON' : 'RUANG DISKUSI'}</span></h2><div class="viewers">${(room.viewers || []).map(p => `<div class="chip">${avatar(p,'sm')}<span>${esc(p.name)}</span></div>`).join('') || '<span class="muted">Belum ada penonton lain.</span>'}</div><h2>💬 KOMENTAR ROOM</h2><div class="commentlist">${comments.map(c => `<div class="comment">${avatar(c.user,'sm')}<div class="txt"><b>${esc(c.user && c.user.name || 'Pemain')}</b><span>${esc(c.message)}</span></div></div>`).join('') || '<div class="empty">Belum ada komentar. Mulai diskusi dengan sopan.</div>'}</div>${S.game.status === 'playing' ? '<div class="commentform"><input id="commentInput" maxlength="300" placeholder="Tulis komentar untuk room ini..."><button class="btn sm" data-act="sendComment">KIRIM</button></div>' : '<div class="muted">Pertandingan telah selesai. Komentar hanya dapat dibaca.</div>'}`;
+}
+async function openWatch(id) {
+  const r = await api('/api/games/' + id + '/watch', 'POST', { action: 'join' });
+  S.spectator = true; S.room = r; S.game = r.game; S.flip = false; S.sel = null;
+  connect(); // reconnect SSE with the room ID so presence survives automatic reconnects
+  show('game');
+}
+
 function resultText(g, my) {
   const why = REASON[g.reason] || '';
   if (g.result === 'aborted') return 'Pertandingan dibatalkan';
@@ -379,10 +441,24 @@ async function doJoin(id) {
   S.legalMap = {};
   openGame(r.game); S.active = r.game;
 }
+function timePicker(title, action, publicLobby) {
+  sheet(`<h2>${title}</h2><p class="muted">Pilih durasi awal. Lawan harus menyetujui atau boleh mengajukan durasi lain.</p><div class="row"><button class="btn alt" data-act="${action}" data-minutes="5">5 MENIT</button><button class="btn alt" data-act="${action}" data-minutes="10">10 MENIT</button></div><div class="row"><button class="btn alt" data-act="${action}" data-minutes="15">15 MENIT</button><button class="btn alt" data-act="${action}" data-minutes="30">30 MENIT</button></div><button class="btn danger" data-act="close">BATAL</button>`);
+}
 const ACT = {
-  async quick() { const r = await api('/api/matchmake', 'POST'); S.legalMap = {}; openGame(r.game); },
-  async lobby() { const r = await api('/api/lobby/create', 'POST', { public: true }); openGame(r.game); },
-  async invite() { const r = await api('/api/lobby/create', 'POST', { public: false }); openGame(r.game); },
+  quick() { timePicker('CARI LAWAN · PILIH WAKTU','quickTime'); },
+  lobby() { timePicker('BUAT LOBI · PILIH WAKTU','lobbyTime'); },
+  invite() { timePicker('KODE PRIVAT · PILIH WAKTU','inviteTime'); },
+  async watch(el) { await openWatch(el.dataset.id); },
+  challenge() { sheet(`<h2>⚔️ TANTANG SESEORANG</h2><p class="muted">Masukkan username Telegram lawan yang ingin kamu tantang.</p><input id="challengeUser" placeholder="@username" autocomplete="off" style="letter-spacing:0;text-align:left;font-size:16px"><p class="muted">Durasi yang diajukan</p><div class="row"><button class="btn alt" data-act="challengeTime" data-minutes="5">5 MENIT</button><button class="btn alt" data-act="challengeTime" data-minutes="10">10 MENIT</button></div><div class="row"><button class="btn alt" data-act="challengeTime" data-minutes="15">15 MENIT</button><button class="btn alt" data-act="challengeTime" data-minutes="30">30 MENIT</button></div><button class="btn danger" data-act="close">BATAL</button>`); },
+  async challengeTime(el) { const username = ($('challengeUser').value || '').trim().replace(/^@/,''); if (!username) return toast('Masukkan username lawan terlebih dahulu.'); S.challengeUsername = username; const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/challenge','POST',{username,minutes}); if (r.needsStart) { sheet(`<div style="text-align:center;font-size:54px;margin:10px">❗</div><h2 style="justify-content:center">LAWAN BELUM TERDETEKSI</h2><p class="muted" style="text-align:center">@${esc(username)} belum terdeteksi pernah membuka bot/Chess Arena. Minta lawan mengirim /start ke bot terlebih dahulu, lalu coba tantang kembali.</p><button class="btn" data-act="openChallengeChat">BUKA CHAT @${esc(username)}</button><button class="btn alt" data-act="close">TUTUP</button>`); return; } S.active = r.game; openGame(r.game); toast('Tantangan berhasil dikirim.'); },
+  openChallengeChat() { const text = 'Hai aku menantangmu di permainan catur! temui aku di loby pecundang payah!, ayo mulai dengan menekan username bot catur yang canggih ini! @Xyraatzy_bot_agent'; const url = 'https://t.me/' + encodeURIComponent(S.challengeUsername) + '?text=' + encodeURIComponent(text); if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else location.href = url; },
+  async sendComment() { const input = $('commentInput'); const message = input && input.value.trim(); if (!message) return; const r = await api('/api/games/' + S.game.id + '/comments','POST',{message}); if (S.room) S.room.game.comments = r.comments; S.game.comments = r.comments; renderSocial(); },
+  async quickTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/matchmake','POST',{minutes}); S.legalMap = {}; openGame(r.game); },
+  async lobbyTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/lobby/create','POST',{public:true,minutes}); openGame(r.game); },
+  async inviteTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/lobby/create','POST',{public:false,minutes}); openGame(r.game); },
+  async timeAccept() { const r = await api('/api/games/'+S.game.id+'/time','POST',{action:'accept'}); onGame(r.game); },
+  timeCounter() { timePicker('AJUKAN WAKTU LAIN','counterTime'); },
+  async counterTime(el) { const minutes = Number(el.dataset.minutes); closeSheet(); const r = await api('/api/games/'+S.game.id+'/time','POST',{action:'counter',minutes}); onGame(r.game); },
   async join(el) { await doJoin(el.dataset.id); },
   joincode() {
     sheet(`<h2>GABUNG DENGAN KODE</h2><input id="codeIn" maxlength="12" placeholder="KODE" autocomplete="off" autocapitalize="characters"><button class="btn" data-act="joinok">GABUNG</button><button class="btn alt" data-act="close">BATAL</button>`);
@@ -393,12 +469,12 @@ const ACT = {
   async top() {
     const r = await fetch(API + '/api/leaderboard').then(x => x.json());
     const ps = (r.players || []).filter(p => p.games > 0).length ? r.players.filter(p => p.games > 0) : r.players;
-    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<div class="item"><b style="width:24px">${i + 1}</b>${avatar(p, 'sm')}<div class="nm"><b>${esc(p.name)}</b><span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span></div><b>${p.rating}</b></div>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
+    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<div class="item"><b style="width:24px">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</b>${avatar(p, 'sm')}<div class="nm"><b>${esc(p.name)}</b><span class="muted">${Math.max(p.games || 0, (p.wins || 0) + (p.losses || 0) + (p.draws || 0))} main · ${p.wins || 0} menang · ${p.losses || 0} kalah · ${p.draws || 0} seri</span></div><b>${p.rating}</b></div>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
   },
   resume() { if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); } },
-  back() { show('dash'); },
+  async back() { if (S.spectator && S.game) { await api('/api/games/' + S.game.id + '/watch','POST',{action:'leave'}).catch(() => {}); S.spectator = false; S.room = null; connect(); } show('dash'); },
   flip() { S.flip = !S.flip; renderGame(); },
-  async cancel() { await api('/api/cancel', 'POST'); S.active = null; S.game = null; show('dash'); toast('Lobi dibatalkan'); },
+  async cancel() { const id = S.game && S.game.id; await api('/api/cancel', 'POST', {id}); S.active = null; S.game = null; show('dash'); toast('Lobi/negosiasi dibatalkan'); },
   copy() { toast(copyText(S.game.id) ? 'Kode disalin: ' + S.game.id : 'Kode: ' + S.game.id); },
   share() {
     const g = S.game, link = shareLink(g.id);
@@ -424,6 +500,9 @@ document.addEventListener('click', e => {
   const fn = ACT[el.dataset.act]; if (fn) guard(() => fn(el));
 });
 
+// Tampilan jam dihitung lokal dari snapshot server; keputusan timeout tetap server-side.
+setInterval(() => { if (S.view === 'game' && S.game && S.game.status === 'playing') renderClocks(S.game); }, 250);
+
 /* ---------- start ---------- */
 (async function boot() {
   const minSplash = new Promise(r => setTimeout(r, 1500));
@@ -446,6 +525,8 @@ document.addEventListener('click', e => {
   if (m) { try { await doJoin(m[1]); return; } catch (e) { toast(e.message); } }
   if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); return; }
   show('dash');
+  // tautan dari notifikasi grup: startapp=leaderboard → dashboard + leaderboard terbaru
+  if (startParam === 'leaderboard') guard(() => ACT.top());
 })();
 </script>
 </body>
