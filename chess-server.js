@@ -983,11 +983,14 @@ const server = http.createServer(async (req, res) => {
       const gameName = String(req.body.gameName || '').trim().replace(/[<>]/g, '').slice(0, 28);
       const gameUsername = String(req.body.gameUsername || '').trim().replace(/^@/, '').toLowerCase();
       const bio = String(req.body.bio || '').trim().replace(/[<>]/g, '').slice(0, 180);
+      const coverPhoto = String(req.body.coverPhoto || '').trim();
+      if (coverPhoto && (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(coverPhoto) || coverPhoto.length > 700000)) return send(res, 400, { error: 'Foto sampul harus JPG, PNG, atau WEBP dan maksimal sekitar 500 KB setelah kompresi.' });
       if (gameName.length < 2) return send(res, 400, { error: 'Nama game minimal 2 karakter.' });
       if (gameUsername && !/^[a-z0-9_]{3,20}$/.test(gameUsername)) return send(res, 400, { error: 'Username game harus 3–20 karakter: huruf, angka, atau underscore.' });
       const taken = Object.values(db.players).some(other => String(other.id) !== String(p.id) && gameUsername && String(other.gameUsername || '').toLowerCase() === gameUsername);
       if (taken) return send(res, 409, { error: 'Username game sudah digunakan pemain lain.' });
       p.gameName = gameName; p.name = gameName; p.gameUsername = gameUsername; p.bio = bio;
+      if (Object.prototype.hasOwnProperty.call(req.body, 'coverPhoto')) p.coverPhoto = coverPhoto || '';
       p.telegramUsername = p.telegramUsername || user.username || '';
       p.joinedAt = p.joinedAt || Date.now();
       save(); broadcastLobby();
