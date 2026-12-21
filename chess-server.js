@@ -968,7 +968,7 @@ const server = http.createServer(async (req, res) => {
         profile: {
           id: target.id, name: target.gameName || target.name || 'Pemain',
           gameUsername: target.gameUsername || '', telegramUsername: target.telegramUsername || '',
-          bio: target.bio || '', photo: target.photo || null,
+          bio: target.bio || '', photo: target.photo || null, coverPhoto: target.coverPhoto || '',
           joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
           rank, wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
           draws: Number(target.draws) || 0, games: Number(target.games) || 0,
