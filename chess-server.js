@@ -27,7 +27,7 @@ const ALLOWED_ORIGINS = [
   'https://webk.telegram.org'
 ];
 
-let db = { players: {}, games: {}, updates: [] };
+let db = { players: {}, games: {}, updates: [], settings: {} };
 
 try {
   if (fs.existsSync(DATA)) {
@@ -36,6 +36,7 @@ try {
       JSON.parse(fs.readFileSync(DATA, 'utf8'))
     );
     if (!Array.isArray(db.updates)) db.updates = [];
+    if (!db.settings || typeof db.settings !== 'object') db.settings = {};
   }
 } catch (e) {
   console.error('Database load error:', e.message);
@@ -447,7 +448,7 @@ function buildGroupNotice(update) {
   const n = update.players;
   const head = tg(NOTIF_EMOJI.notif, '♟️');
   const det = tg(NOTIF_EMOJI.detail, '📊');
-  const vs = tg(NOTIF_EMOJI.vs, '🆚');
+  const vs = tg(NOTIF_EMOJI.vs || (db.settings && db.settings.vsEmoji) || '', '🆚');
   const agreed = update.agreedTime ? `${update.agreedTime} MENIT` : 'TIDAK DITETAPKAN';
   const colorOf = id => String(id) === String(n.white.id) ? 'WHITE' : 'BLACK';
   const lines = [
@@ -853,6 +854,24 @@ const server = http.createServer(async (req, res) => {
 
   if (u.pathname.startsWith('/api/')) {
     let user = null;
+
+    // Atur emoji premium VS dari bot (diamankan dengan hash BOT_TOKEN, bukan token mentah).
+    if (u.pathname === '/api/admin/vs-emoji' && req.method === 'POST') {
+      try {
+        const body = await read(req);
+        const expected = crypto.createHash('sha256').update('vs-emoji:' + TOKEN).digest('hex');
+        const given = String(body.key || '');
+        const ok = TOKEN && given.length === expected.length &&
+          crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+        if (!ok) return send(res, 403, { error: 'Forbidden' });
+        const id = String(body.id || '');
+        if (!/^\d{10,25}$/.test(id)) return send(res, 400, { error: 'ID emoji tidak valid.' });
+        db.settings = db.settings || {};
+        db.settings.vsEmoji = id;
+        save();
+        return send(res, 200, { ok: true, id });
+      } catch (e) { return send(res, 400, { error: 'Invalid request' }); }
+    }
 
     if (u.pathname !== '/api/leaderboard') {
       try {
