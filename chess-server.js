@@ -956,7 +956,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // PUBLIC PLAYER PROFILE. Private account IDs are never exposed in the response.
-    const publicProfileMatch = u.pathname.match(/^\\/api\\/profiles\\/([^/]+)$/);
+    const publicProfileMatch = u.pathname.match(/^\/api\/profiles\/([^/]+)$/);
     if (publicProfileMatch && req.method === 'GET') {
       const target = db.players[String(publicProfileMatch[1])];
       if (!target) return send(res, 404, { error: 'Profil pemain tidak ditemukan.' });
