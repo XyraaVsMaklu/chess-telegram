@@ -92,6 +92,40 @@ button{cursor:pointer;font-family:inherit}
 .move{padding:6px 2px;border-bottom:2px dashed #d8d2c2;font-size:13px;display:flex;gap:8px;align-items:center}
 .move span.n{width:22px;color:var(--muted)}
 .move b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Profile cover, leaderboard tiers and visual hierarchy */
+.profilehero{position:relative;overflow:hidden;min-height:150px;margin:-16px -16px 18px;border-bottom:3px solid var(--line);background:linear-gradient(125deg,#172554,#2563eb 45%,#7c3aed 78%,#fbbf24)}
+.profilehero:after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 80% 20%,#fff7 0 2px,transparent 3px);background-size:18px 18px;opacity:.45;pointer-events:none}
+.profilehero.has-cover{background-size:cover;background-position:center}
+.profilehero .coverlabel{position:absolute;right:12px;bottom:12px;background:#101827d9;color:white;border:1px solid #ffffff88;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:800;z-index:1}
+.profiletop{position:relative;display:flex;align-items:flex-end;gap:12px;margin:-58px 0 16px;padding:0 4px;z-index:2}
+.profiletop .av{width:92px;height:92px;border:4px solid #fff;box-shadow:0 3px 0 #101010,0 0 0 2px #101010;flex:none;background:linear-gradient(135deg,#fde047,#fb7185)}
+.profiletop .info{min-width:0;flex:1;padding-bottom:5px}
+.profiletop .info h2{font-size:19px;margin:0 0 4px}
+.profilegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.profilemetric{padding:13px;border:2px solid #172554;border-radius:13px;background:linear-gradient(145deg,#eff6ff,#dbeafe);color:#172554;font-size:12px;font-weight:900;box-shadow:2px 3px 0 #17255433}
+.profilemetric:nth-child(2){background:linear-gradient(145deg,#fef3c7,#fde68a);border-color:#92400e;color:#78350f}
+.profilemetric:nth-child(3){background:linear-gradient(145deg,#dcfce7,#86efac);border-color:#166534;color:#14532d}
+.profilemetric:nth-child(4){background:linear-gradient(145deg,#ffe4e6,#fda4af);border-color:#9f1239;color:#881337}
+.profilemetric b{display:block;font-size:25px;margin-top:3px}
+.profiletabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.profiletab{border:2px solid #172554;background:#e2e8f0;color:#1e3a8a;border-radius:10px;padding:12px 6px;font-weight:900}
+.profiletab.active{background:linear-gradient(135deg,#fde047,#f59e0b);color:#422006;box-shadow:2px 3px 0 #92400e}
+.historyrow{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid #cbd5e1}
+.historymain{min-width:0;flex:1}.historymain small{display:block;color:#64748b;margin-top:3px}
+.resultpill{min-width:98px;text-align:center;border:2px solid #172554;border-radius:9px;padding:7px 6px;font-size:11px;font-weight:950;line-height:1.45}
+.resultpill.win{background:#2563eb;color:#fff}.resultpill.loss{background:#e11d48;color:#fff}.resultpill.draw{background:#facc15;color:#422006}
+.profileform label{display:block;font-size:12px;font-weight:850;margin:10px 0 4px}
+.profileform input,.profileform textarea{width:100%;border:2px solid #334155;border-radius:10px;padding:11px;background:#f8fafc;color:#111;font:inherit;letter-spacing:0;text-align:left;text-transform:none}
+.profileform textarea{min-height:84px;resize:vertical}
+.cover-preview{width:100%;height:110px;object-fit:cover;border:2px solid #172554;border-radius:10px;background:#dbeafe}
+.leader-row{display:flex;align-items:center;gap:12px;padding:13px 10px;margin:9px 0;border:2px solid #172554;border-radius:14px;background:linear-gradient(110deg,#fff,#eff6ff);box-shadow:3px 3px 0 #17255433;text-align:left;color:#111;width:100%}
+.leader-rank{width:38px;min-width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:#e2e8f0;border:2px solid #64748b;font-size:17px;font-weight:950}
+.leader-row:nth-of-type(1) .leader-rank{background:linear-gradient(135deg,#fde68a,#f59e0b);border-color:#92400e;color:#78350f}
+.leader-row:nth-of-type(2) .leader-rank{background:linear-gradient(135deg,#e2e8f0,#94a3b8);border-color:#475569;color:#0f172a}
+.leader-row:nth-of-type(3) .leader-rank{background:linear-gradient(135deg,#fed7aa,#c2410c);border-color:#7c2d12;color:#431407}
+.leader-copy{flex:1;min-width:0}.leader-copy b{display:block;overflow-wrap:anywhere}.leader-title{display:inline-block;margin-top:4px;padding:3px 7px;border-radius:999px;background:#dbeafe;color:#1e40af;font-size:10px;font-weight:950}
+.leader-points{min-width:64px;text-align:right;font-size:19px;font-weight:950;color:#1d4ed8;font-variant-numeric:tabular-nums}
+
 /* Multi-colour controls and interaction feedback */
 .stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .stat-card{min-width:0;border:3px solid var(--line);padding:12px;box-shadow:4px 4px 0 var(--line);color:#101010}
@@ -263,7 +297,7 @@ async function openProfile(id) {
   const date=v=>v?new Date(Number(v)).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):'Belum tersedia';
   const av=p.photo?'<img src="'+esc(p.photo)+'" style="width:100%;height:100%;object-fit:cover;border-radius:50%" alt="">':esc((p.name||'?').slice(0,1).toUpperCase());
   const hist=(p.history||[]).map(m=>'<div class="historyrow"><div class="historymain"><b>vs '+esc(m.opponentName)+'</b><small>'+date(m.at)+'</small><small>Top leaderboard: '+(m.beforeRank||'—')+' → '+(m.afterRank||'—')+'</small></div><span class="resultpill '+(m.result==='win'?'win':m.result==='loss'?'loss':'draw')+'">'+(m.result==='win'?'MENANG':m.result==='loss'?'KALAH':'SERI')+'<br>'+(Number(m.delta)>0?'+':'')+Number(m.delta||0)+' poin</span></div>').join('')||'<div class="empty">Belum ada riwayat pertandingan dalam 7 hari terakhir.</div>';
-  sheet('<div class="profiletop"><div class="av">'+av+'</div><div class="info"><h2>'+esc(p.name)+'</h2><div class="muted">@'+esc(p.gameUsername||'belum-diatur')+'</div><div class="muted">Telegram: '+(p.telegramUsername?'@'+esc(p.telegramUsername):'Tidak tersedia')+'</div></div></div><div class="profilegrid"><div class="profilemetric">LEADERBOARD<b>#'+(p.rank||'—')+'</b></div><div class="profilemetric">RATING<b>'+p.rating+'</b></div><div class="profilemetric">MENANG<b>'+p.wins+'</b></div><div class="profilemetric">KALAH<b>'+p.losses+'</b></div></div><p>'+esc(p.bio||'Pemain ini belum menulis bio.')+'</p><p class="profilehint">Bergabung: '+date(p.joinedAt)+'</p><div class="profiletabs"><button class="profiletab active" data-profile-tab="0">PROFIL</button><button class="profiletab" data-profile-tab="1">RIWAYAT 7 HARI</button></div><div id="profilePage" class="profilepage"><div class="muted">Total pertandingan: '+p.games+' · Seri: '+p.draws+'</div>'+(own?'<button class="btn" data-act="editProfile">EDIT PROFIL</button>':'')+'</div><div id="historyPage" class="profilepage hidden">'+hist+'</div><button class="btn alt" data-act="close">TUTUP</button>');
+  sheet('<div class="profilehero '+(p.coverPhoto?'has-cover':'')+'" style="'+(p.coverPhoto?"background-image:url(&quot;"+esc(p.coverPhoto)+"&quot;)" : "")+'"><span class="coverlabel">✦ PLAYER PROFILE</span></div><div class="profiletop"><div class="av">'+av+'</div><div class="info"><h2>'+esc(p.name)+'</h2><div class="muted">@'+esc(p.gameUsername||'belum-diatur')+'</div><div class="muted">Telegram: '+(p.telegramUsername?'@'+esc(p.telegramUsername):'Tidak tersedia')+'</div></div></div><div class="profilegrid"><div class="profilemetric">LEADERBOARD<b>#'+(p.rank||'—')+'</b></div><div class="profilemetric">RATING<b>'+p.rating+'</b></div><div class="profilemetric">MENANG<b>'+p.wins+'</b></div><div class="profilemetric">KALAH<b>'+p.losses+'</b></div></div><p>'+esc(p.bio||'Pemain ini belum menulis bio.')+'</p><p class="profilehint">Bergabung: '+date(p.joinedAt)+'</p><div class="profiletabs"><button class="profiletab active" data-profile-tab="0">PROFIL</button><button class="profiletab" data-profile-tab="1">RIWAYAT 7 HARI</button></div><div id="profilePage" class="profilepage"><div class="muted">Total pertandingan: '+p.games+' · Seri: '+p.draws+'</div>'+(own?'<button class="btn" data-act="editProfile">EDIT PROFIL</button>':'')+'</div><div id="historyPage" class="profilepage hidden">'+hist+'</div><button class="btn alt" data-act="close">TUTUP</button>');
   const tabs=document.querySelectorAll('[data-profile-tab]'),setPage=n=>{$('profilePage').classList.toggle('hidden',n!==0);$('historyPage').classList.toggle('hidden',n!==1);tabs.forEach(t=>t.classList.toggle('active',Number(t.dataset.profileTab)===n));};
   tabs.forEach(t=>t.addEventListener('click',()=>setPage(Number(t.dataset.profileTab))));
   let sx=0;$('sheetBody').addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX},{passive:true});$('sheetBody').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>55)setPage(dx<0?1:0)},{passive:true});
@@ -523,10 +557,12 @@ async function doJoin(id) {
 function timePicker(title, action, publicLobby) {
   sheet(`<h2>${title}</h2><p class="muted">Pilih durasi awal. Lawan harus menyetujui atau boleh mengajukan durasi lain.</p><div class="row"><button class="btn alt" data-act="${action}" data-minutes="5">5 MENIT</button><button class="btn alt" data-act="${action}" data-minutes="10">10 MENIT</button></div><div class="row"><button class="btn alt" data-act="${action}" data-minutes="15">15 MENIT</button><button class="btn alt" data-act="${action}" data-minutes="30">30 MENIT</button></div><button class="btn danger" data-act="close">BATAL</button>`);
 }
+let pendingCover = '';
+document.addEventListener('change', e => { if (e.target && e.target.id === 'pfCover' && e.target.files && e.target.files[0]) { const file=e.target.files[0]; if(!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast('Gunakan JPG, PNG, atau WEBP.'); const reader=new FileReader(); reader.onload=()=>{ const img=new Image(); img.onload=()=>{ const canvas=document.createElement('canvas'); const scale=Math.min(1,1400/img.width,500/img.height); canvas.width=Math.round(img.width*scale); canvas.height=Math.round(img.height*scale); canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height); pendingCover=canvas.toDataURL('image/jpeg',0.78); const preview=$('coverPreview'); if(preview) preview.src=pendingCover; }; img.src=reader.result; }; reader.readAsDataURL(file); } });
 const ACT = {
   async profile(el) { await openProfile(el.dataset.id === 'me' ? (S.me && S.me.id) : el.dataset.id); },
-  async editProfile() { const p=S.me||{}; sheet('<h2>EDIT PROFIL</h2><div class="profileform"><label>Nama dalam game</label><input id="pfName" maxlength="28" value="'+esc(p.gameName||p.name||'')+'"><label>Username dalam game</label><input id="pfUsername" maxlength="20" value="'+esc(p.gameUsername||'')+'" placeholder="contoh: raa_chess"><label>Bio</label><textarea id="pfBio" maxlength="180">'+esc(p.bio||'')+'</textarea><div class="profilehint">Username game unik, 3–20 karakter.</div></div><button class="btn" data-act="saveProfile">SIMPAN PROFIL</button><button class="btn alt" data-act="close">BATAL</button>'); },
-  async saveProfile() { const r=await api('/api/profile','POST',{gameName:$('pfName').value.trim(),gameUsername:$('pfUsername').value.trim(),bio:$('pfBio').value.trim()}); S.me=Object.assign({},S.me,r.player); closeSheet(); renderDash(); toast('Profil berhasil disimpan.'); await openProfile(S.me.id); },
+  async editProfile() { const p=S.me||{}; pendingCover=p.coverPhoto||''; sheet('<h2>EDIT PROFIL</h2><div class="profileform"><label>Foto sampul profil</label><img id="coverPreview" class="cover-preview" src="'+(pendingCover||'')+'" alt="Pratinjau sampul"><input id="pfCover" type="file" accept="image/png,image/jpeg,image/webp" style="letter-spacing:0;text-align:left;text-transform:none;font-size:14px"><div class="profilehint">Pilih foto dari perangkat. Gambar akan diperkecil otomatis sebelum disimpan.</div><label>Nama dalam game</label><input id="pfName" maxlength="28" value="'+esc(p.gameName||p.name||'')+'"><label>Username dalam game</label><input id="pfUsername" maxlength="20" value="'+esc(p.gameUsername||'')+'" placeholder="contoh: raa_chess"><label>Bio</label><textarea id="pfBio" maxlength="180">'+esc(p.bio||'')+'</textarea><div class="profilehint">Username game unik, 3–20 karakter.</div></div><button class="btn" data-act="saveProfile">SIMPAN PROFIL</button><button class="btn alt" data-act="close">BATAL</button>'); },
+  async saveProfile() { const r=await api('/api/profile','POST',{gameName:$('pfName').value.trim(),gameUsername:$('pfUsername').value.trim(),bio:$('pfBio').value.trim(),coverPhoto:pendingCover}); S.me=Object.assign({},S.me,r.player); closeSheet(); renderDash(); toast('Profil berhasil disimpan.'); await openProfile(S.me.id); },
   quick() { timePicker('CARI LAWAN · PILIH WAKTU','quickTime'); },
   lobby() { timePicker('BUAT LOBI · PILIH WAKTU','lobbyTime'); },
   invite() { timePicker('KODE PRIVAT · PILIH WAKTU','inviteTime'); },
@@ -556,7 +592,7 @@ const ACT = {
   async top() {
     const r = await fetch(API + '/api/leaderboard').then(x => x.json());
     const ps = (r.players || []).filter(p => p.games > 0).length ? r.players.filter(p => p.games > 0) : r.players;
-    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<div class="item"><b style="width:24px">${i + 1}</b>${avatar(p, 'sm')}<div class="nm"><b>${esc(p.name)}</b><span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span></div><b>${p.rating}</b></div>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
+    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<button class="leader-row" data-act="profile" data-id="${esc(p.id)}"><span class="leader-rank">${i + 1}</span>${avatar(p, 'sm')}<span class="leader-copy"><b>${esc(p.gameName || p.name)}</b><span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span>${i===0?'<span class="leader-title">♛ THE KING CHESS</span>':i===1?'<span class="leader-title">♕ THE QUEEN CHESS</span>':i===2?'<span class="leader-title">✦ CHESS PRODIGY</span>':''}</span><span class="leader-points">${Number(p.rating)||0}<small style="display:block;font-size:10px;color:#64748b">POINT</small></span></button>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
   },
   resume() { if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); } },
   async back() { if (S.spectator && S.game) { await api('/api/games/' + S.game.id + '/watch','POST',{action:'leave'}).catch(() => {}); S.spectator = false; S.room = null; connect(); } show('dash'); },
