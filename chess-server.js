@@ -505,6 +505,44 @@ async function sendChessGroupUpdate(update) {
   }
 }
 
+
+async function sendChessGameStarted(g) {
+  if (!TOKEN) {
+    console.warn('[Chess Arena] BOT_TOKEN tidak tersedia; notifikasi pertandingan dimulai dilewati.');
+    return;
+  }
+  const white = db.players[g.white] || { name: 'Pemain Putih' };
+  const black = db.players[g.black] || { name: 'Pemain Hitam' };
+  const botName = BOT_USERNAME || 'xyraatzy_bot_agent_bot';
+  const watchUrl = `https://t.me/${botName}${APP_NAME ? '/' + APP_NAME : ''}?startapp=w_${encodeURIComponent(g.id)}`;
+  const tg = (id, fallback) => id ? `<tg-emoji emoji-id="${id}">${fallback}</tg-emoji>` : fallback;
+  const head = tg(NOTIF_EMOJI.notif, '♟️');
+  const vs = tg(NOTIF_EMOJI.vs || (db.settings && db.settings.vsEmoji) || '', '🆚');
+  const detail = tg(NOTIF_EMOJI.detail, '📊');
+  const text = [
+    `<blockquote><b>${head} NOTIFICATION CHESS ${head}</b></blockquote>`,
+    `<blockquote><b>pertandingan dimulai ${telegramHtml(white.name)} ${vs} ${telegramHtml(black.name)}</b></blockquote>`,
+    `<blockquote><b>${detail} DETAIL PERTANDINGAN ${detail}</b>\n<b>BIDAK WHITE :</b> ${telegramHtml(white.name)}\n<b>BIDAK BLACK :</b> ${telegramHtml(black.name)}\n<b>AGREED TIME :</b> ${telegramHtml((g.agreedTime || g.timeControl || 5) + ' MENIT')}\n<b>STATUS :</b> LIVE · SEDANG BERLANGSUNG</blockquote>`,
+    '<blockquote>Saksikan pertandingan secara langsung melalui bangku penonton Chess Arena Mini App.</blockquote>'
+  ].join('\\n');
+  const fancy = { inline_keyboard: [
+    [{ text: 'TONTON', url: watchUrl, style: 'success', icon_custom_emoji_id: '5206308821626012868' }]
+  ] };
+  const plain = { inline_keyboard: [[{ text: '👁 TONTON', url: watchUrl }]] };
+  const post = async reply_markup => {
+    const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: GROUP_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.description || `Telegram HTTP ${response.status}`);
+  };
+  try { await post(fancy); }
+  catch (e) {
+    if (/button|style|icon|emoji/i.test(e.message)) await post(plain); else throw e;
+  }
+}
+
 function finish(g, forced) {
   if (g.status !== 'playing') return;
 
@@ -1174,6 +1212,9 @@ const server = http.createServer(async (req, res) => {
         if (String(proposal.by) === uid) return send(res, 409, { error: 'Kamu tidak dapat menyetujui usulan waktumu sendiri.' });
         g.timeControl = Number(proposal.minutes);
         startGame(g, g.black);
+        // Pertandingan diumumkan ke kanal dan dapat disaksikan melalui tombol TONTON.
+        g.public = true;
+        g.startNoticeSentAt = Date.now();
       } else if (action === 'counter') {
         const minutes = validMinutes(req.body.minutes);
         if (!minutes) return send(res, 400, { error: 'Pilih waktu 5, 10, 15, atau 30 menit.' });
@@ -1182,6 +1223,9 @@ const server = http.createServer(async (req, res) => {
         g.timeProposal = { minutes, by: uid, at: Date.now() };
       } else return send(res, 400, { error: 'Aksi negosiasi tidak dikenal.' });
       save(); pushGame(g); broadcastLobby();
+      if (action === 'accept' && g.startNoticeSentAt) {
+        sendChessGameStarted(g).catch(err => console.error('[Chess Arena] notifikasi pertandingan dimulai gagal:', err.message));
+      }
       return send(res, 200, { game: cleanGame(g) });
     }
 

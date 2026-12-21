@@ -523,6 +523,12 @@ setInterval(() => { if (S.view === 'game' && S.game && S.game.status === 'playin
   // tautan grup: startapp=g_KODE → langsung masuk lobi itu
   const m = /^g_([A-Za-z0-9]+)$/.exec(startParam);
   if (m) { try { await doJoin(m[1]); return; } catch (e) { toast(e.message); } }
+  // startapp=w_KODE membuka pertandingan langsung dalam mode bangku penonton.
+  const watchMatch = /^w_([A-Za-z0-9]+)$/.exec(startParam);
+  if (watchMatch) {
+    try { await openWatch(watchMatch[1].toUpperCase()); return; }
+    catch (e) { toast(e.message || 'Pertandingan tidak tersedia untuk ditonton.'); }
+  }
   if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); return; }
   show('dash');
   // tautan dari notifikasi grup: startapp=leaderboard → dashboard + leaderboard terbaru
