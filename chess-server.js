@@ -209,19 +209,18 @@ function player(u) {
 
   if (!db.players[id]) {
     db.players[id] = {
-      id,
-      name,
-      rating: 1000,
-      wins: 0,
-      losses: 0,
-      draws: 0,
-      games: 0
+      id, name, gameName: name, telegramUsername: u.username || '',
+      bio: '', joinedAt: Date.now(), rating: 1000,
+      wins: 0, losses: 0, draws: 0, games: 0, history: []
     };
   } else {
-    db.players[id].name = name;
+    const p = db.players[id];
+    p.name = p.gameName || name;
+    p.telegramUsername = u.username || p.telegramUsername || '';
+    p.joinedAt = p.joinedAt || Date.now();
+    p.history = Array.isArray(p.history) ? p.history : [];
   }
   if (u.photo_url) db.players[id].photo = u.photo_url;
-
   return db.players[id];
 }
 
@@ -243,7 +242,7 @@ function genId() {
 function pinfo(id) {
   const p = db.players[id];
   return p
-    ? { id: p.id, name: p.name, rating: p.rating, photo: p.photo || null }
+    ? { id: p.id, name: p.gameName || p.name, rating: p.rating, photo: p.photo || null }
     : { id: String(id), name: 'Player', rating: 1000, photo: null };
 }
 
@@ -572,12 +571,22 @@ function finish(g, forced) {
   if (w && b && g.result !== 'aborted') {
     w.games++;
     b.games++;
+    const historyRecord = (p, opponent, won, delta, beforeRank, afterRank) => ({
+      gameId: g.id, at: g.finishedAt, opponentId: String(opponent.id),
+      opponentName: opponent.gameName || opponent.name || 'Pemain',
+      result: won === null ? 'draw' : (won ? 'win' : 'loss'),
+      delta, beforeRank, afterRank
+    });
 
     if (g.result === 'draw') {
       w.draws++;
       b.draws++;
       w.rating += 5;
       b.rating += 5;
+      const drawRanks = { white: rankOf(g.white), black: rankOf(g.black) };
+      w.history.unshift(historyRecord(w, b, null, 5, beforeRanks.white, drawRanks.white));
+      b.history.unshift(historyRecord(b, w, null, 5, beforeRanks.black, drawRanks.black));
+      w.history = w.history.slice(0, 100); b.history = b.history.slice(0, 100);
       save();
       sendChessGroupUpdate({
         draw: true, gameId: g.id, finishedAt: g.finishedAt, agreedTime: g.agreedTime || null,
@@ -614,6 +623,11 @@ function finish(g, forced) {
       update.players.winner.afterRank = afterRanks[winnerIsWhite?'white':'black'];
       update.players.loser.beforeRank = beforeRanks[winnerIsWhite?'black':'white'];
       update.players.loser.afterRank = afterRanks[winnerIsWhite?'black':'white'];
+      winner.history = Array.isArray(winner.history) ? winner.history : [];
+      loser.history = Array.isArray(loser.history) ? loser.history : [];
+      winner.history.unshift(historyRecord(winner, loser, true, winner.rating - beforeRatings[winnerIsWhite?'white':'black'], beforeRanks[winnerIsWhite?'white':'black'], afterRanks[winnerIsWhite?'white':'black']));
+      loser.history.unshift(historyRecord(loser, winner, false, loser.rating - beforeRatings[winnerIsWhite?'black':'white'], beforeRanks[winnerIsWhite?'black':'white'], afterRanks[winnerIsWhite?'black':'white']));
+      winner.history = winner.history.slice(0, 100); loser.history = loser.history.slice(0, 100);
       db.updates.unshift(update);
       db.updates = db.updates.slice(0, 50);
       g.leaderboardUpdateId = update.id;
@@ -939,6 +953,45 @@ const server = http.createServer(async (req, res) => {
         players: rankedPlayers().slice(0, 50),
         updates: db.updates.slice(0, 20)
       });
+    }
+
+    // PUBLIC PLAYER PROFILE. Private account IDs are never exposed in the response.
+    const publicProfileMatch = u.pathname.match(/^\\/api\\/profiles\\/([^/]+)$/);
+    if (publicProfileMatch && req.method === 'GET') {
+      const target = db.players[String(publicProfileMatch[1])];
+      if (!target) return send(res, 404, { error: 'Profil pemain tidak ditemukan.' });
+      const rank = rankOf(target.id);
+      const history = (Array.isArray(target.history) ? target.history : [])
+        .filter(item => Date.now() - Number(item.at || 0) <= 7 * 86400000)
+        .sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 50);
+      return send(res, 200, {
+        profile: {
+          id: target.id, name: target.gameName || target.name || 'Pemain',
+          gameUsername: target.gameUsername || '', telegramUsername: target.telegramUsername || '',
+          bio: target.bio || '', photo: target.photo || null,
+          joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
+          rank, wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
+          draws: Number(target.draws) || 0, games: Number(target.games) || 0,
+          history
+        }
+      });
+    }
+
+    // Edit only the authenticated player's public game profile.
+    if (u.pathname === '/api/profile' && req.method === 'POST') {
+      const p = player(user);
+      const gameName = String(req.body.gameName || '').trim().replace(/[<>]/g, '').slice(0, 28);
+      const gameUsername = String(req.body.gameUsername || '').trim().replace(/^@/, '').toLowerCase();
+      const bio = String(req.body.bio || '').trim().replace(/[<>]/g, '').slice(0, 180);
+      if (gameName.length < 2) return send(res, 400, { error: 'Nama game minimal 2 karakter.' });
+      if (gameUsername && !/^[a-z0-9_]{3,20}$/.test(gameUsername)) return send(res, 400, { error: 'Username game harus 3–20 karakter: huruf, angka, atau underscore.' });
+      const taken = Object.values(db.players).some(other => String(other.id) !== String(p.id) && gameUsername && String(other.gameUsername || '').toLowerCase() === gameUsername);
+      if (taken) return send(res, 409, { error: 'Username game sudah digunakan pemain lain.' });
+      p.gameName = gameName; p.name = gameName; p.gameUsername = gameUsername; p.bio = bio;
+      p.telegramUsername = p.telegramUsername || user.username || '';
+      p.joinedAt = p.joinedAt || Date.now();
+      save(); broadcastLobby();
+      return send(res, 200, { ok: true, player: p });
     }
 
     // CURRENT PLAYER
