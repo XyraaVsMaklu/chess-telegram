@@ -352,10 +352,10 @@ function renderDash() {
   $('liveGames').innerHTML = live.length ? live.map(g => `<div class="liveitem"><div class="row" style="align-items:center"><b>♟ ${esc(g.white.name)} vs ${esc(g.black.name)}</b><span class="pill">● LIVE</span></div><div class="muted">Room ${esc(g.id)} · ${g.timeControl} menit · 👁 ${g.viewerCount} penonton</div><button class="btn sm" data-act="watch" data-id="${esc(g.id)}">👁 TONTON LIVE</button></div>`).join('') : '<div class="empty">Belum ada pertandingan publik yang sedang berlangsung.</div>';
   const open = L.lobbies.filter(l => !mine || l.id !== mine.id);
   $('lobbies').innerHTML = open.length ? open.map(l => `<div class="item">${avatar(l.host)}
-<div class="nm"><b>${esc(l.host.name)}</b><span class="muted">${l.host.rating} Elo · ${l.timeControl || 5} menit</span></div>
+<div class="nm"><b>${esc(l.host.name)}</b><span class="muted">${l.host.rating} Elo · ${l.timeControl || 5} menit</span></div><button class="btn alt sm" data-act="profile" data-id="${esc(l.host.id)}">PROFIL</button>
 <button class="btn sm" data-act="join" data-id="${esc(l.id)}">GABUNG</button></div>`).join('')
     : '<div class="empty">Belum ada lobi terbuka. Tekan <b>Cari Lawan</b> atau <b>Buat Lobi</b> — pemain lain akan langsung melihatnya.</div>';
-  $('online').innerHTML = L.onlinePlayers.length ? L.onlinePlayers.map(p => `<div class="chip">${avatar(p, 'sm')}<span>${esc(p.name)}</span></div>`).join('') : '<div class="empty">Belum ada pemain online.</div>';
+  $('online').innerHTML = L.onlinePlayers.length ? L.onlinePlayers.map(p => `<button class="chip" data-act="profile" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span>${esc(p.name)}</span></button>`).join('') : '<div class="empty">Belum ada pemain online.</div>';
   if (S.me) { $('rating').textContent = S.me.rating + ' ELO'; const dn = S.me.gameName || S.me.name || 'Pemain'; $('dashProfileName').textContent = dn; $('dashProfileUser').textContent = S.me.gameUsername ? '@' + S.me.gameUsername + ' · Profil pemain' : 'Lihat profil dan riwayat pertandingan'; $('dashAvatar').textContent = dn.replace('@','').slice(0,1).toUpperCase(); if (S.me.photo) $('dashAvatar').innerHTML = '<img alt="" src="' + esc(S.me.photo) + '" style="width:100%;height:100%;border-radius:50%;object-fit:cover">'; }
 }
 
