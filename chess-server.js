@@ -478,7 +478,7 @@ async function sendChessGroupUpdate(update) {
     console.warn('[Chess Arena] BOT_TOKEN tidak tersedia; notifikasi grup dilewati.');
     return;
   }
-  const botName = BOT_USERNAME || 'Xyraatzy_bot_agent';
+  const botName = BOT_USERNAME || 'xyraatzy_bot_agent_bot';
   const dashUrl = `https://t.me/${botName}${APP_NAME ? '/' + APP_NAME : ''}?startapp=leaderboard`;
   const fancy = { inline_keyboard: [
     [{ text: 'LIHAT DASHBOARD TERBARU', url: dashUrl, style: 'success', icon_custom_emoji_id: '5848075728486143781' }],
@@ -1013,7 +1013,7 @@ const server = http.createServer(async (req, res) => {
       if (!minutes) return send(res, 400, { error: 'Pilih durasi 5, 10, 15, atau 30 menit.' });
       const id = genId();
       const g = db.games[id] = { id, white: uid, black: null, public: false, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes, challengedUser: String(target.id) };
-      const link = `https://t.me/${BOT_USERNAME || 'Xyraatzy_bot_agent'}${APP_NAME ? '/' + APP_NAME : ''}?startapp=g_${id}`;
+      const link = `https://t.me/${BOT_USERNAME || 'xyraatzy_bot_agent_bot'}${APP_NAME ? '/' + APP_NAME : ''}?startapp=g_${id}`;
       const payload = { chat_id: target.id, text: `♟️ Kamu mendapat tantangan catur dari ${pinfo(uid).name}. Waktu yang diajukan: ${minutes} menit.`, reply_markup: { inline_keyboard: [[{ text: 'TERIMA TANTANGAN', url: link }]] } };
       try {
         const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
