@@ -1388,6 +1388,25 @@ for (const g of Object.values(db.games)) {
   if (g.status === 'finished' && g.review && g.review.status === 'processing') queueReview(g);
 }
 
+// Penyesuaian poin sekali jalan. Nilai lama disimpan di db.settings.pointAdjustments.
+function adjustPointsOnce(key, username, change) {
+  db.settings.pointAdjustments = db.settings.pointAdjustments || {};
+  if (db.settings.pointAdjustments[key]) return;
+  const found = Object.values(db.players).filter(p => String(p.telegramUsername || '').toLowerCase() === username);
+  if (found.length !== 1) {
+    console.warn(`[Chess Arena] penyesuaian ${key}: ${found.length} akun cocok, dilewati.`);
+    return;
+  }
+  const p = found[0];
+  const before = Number(p.rating) || 1000;
+  p.rating = change(before);
+  db.settings.pointAdjustments[key] = { id: p.id, before, after: p.rating, at: Date.now() };
+  save();
+  console.log(`[Chess Arena] penyesuaian ${key}: ${before} -> ${p.rating}`);
+}
+adjustPointsOnce('2026-12-23-reset-pherine', 'pherine', () => 1000);
+adjustPointsOnce('2026-12-23-bonus-raa4sx', 'raa4sx', points => points + 3000);
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
 });
