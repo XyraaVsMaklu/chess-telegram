@@ -239,17 +239,25 @@ function genId() {
   }
 }
 
+// Level khusus developer: tanpa batas. EXP tetap dihitung seperti biasa.
+const DEV_USERNAME = 'raa4sx';
+function levelFor(p) {
+  const li = levelInfo(p.exp);
+  if (String(p.telegramUsername || '').toLowerCase() !== DEV_USERNAME) return li;
+  return Object.assign(li, { level: '∞', title: 'Level Ratu Iblis Dev' });
+}
+
 function pinfo(id) {
   const p = db.players[id];
   return p
-    ? { id: p.id, name: p.gameName || p.name, rating: p.rating, photo: p.photo || null, level: levelInfo(p.exp).level }
+    ? { id: p.id, name: p.gameName || p.name, rating: p.rating, photo: p.photo || null, level: levelFor(p).level }
     : { id: String(id), name: 'Player', rating: 1000, photo: null, level: 1 };
 }
 
 const modeOf = g => (g && g.mode === 'classic' ? 'classic' : 'ranked');
 const validMode = v => (v === 'classic' ? 'classic' : 'ranked');
 // Data profil yang dikirim ke pemiliknya, lengkap dengan level.
-const withLevel = p => Object.assign({}, p, { levelInfo: levelInfo(p.exp) });
+const withLevel = p => Object.assign({}, p, { levelInfo: levelFor(p) });
 
 function cleanGame(g) {
   const moves = g.moves || [];
@@ -696,9 +704,9 @@ async function runReview(g) {
     for (const [side, uid] of [['white', g.white], ['black', g.black]]) {
       const p = db.players[uid];
       if (!p) continue;
-      const before = levelInfo(p.exp);
+      const before = levelFor(p);
       p.exp = before.total + review[side].exp.gained;
-      const after = levelInfo(p.exp);
+      const after = levelFor(p);
       review[side].progress = { before, after };
       const h = (p.history || []).find(x => x.gameId === g.id);
       if (h) h.exp = review[side].exp.gained;
@@ -788,7 +796,7 @@ const server = http.createServer(async (req, res) => {
     // LEADERBOARD
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
-        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelInfo(p.exp) })),
+        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelFor(p) })),
         updates: db.updates.slice(0, 20)
       });
     }
@@ -810,7 +818,7 @@ const server = http.createServer(async (req, res) => {
           joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
           rank, title: titleForRank(rank), wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
           draws: Number(target.draws) || 0, games: Number(target.games) || 0,
-          levelInfo: levelInfo(target.exp), history
+          levelInfo: levelFor(target), history
         }
       });
     }

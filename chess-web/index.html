@@ -414,9 +414,10 @@ async function openProfile(id) {
  }catch(e){toast(e.message);}
 }
 const modeTag = m => m === 'classic' ? '<span class="modetag classic">Clasic Game</span>' : '<span class="modetag">Point Game</span>';
-const lvTag = n => '<span class="lv">LV ' + (Number(n) || 1) + '</span>';
+const lvTag = n => '<span class="lv">LV ' + (n === '∞' ? '∞' : Number(n) || 1) + '</span>';
 function xpBar(li) {
   li = li || { level: 1, exp: 0, need: 100 };
+  if (li.level === '∞') return '<div class="xp"><i style="width:100%"></i></div><div class="xptext"><span>👑 ' + esc(li.title) + '</span><span>∞ EXP</span></div>';
   const pct = Math.min(100, li.exp / li.need * 100);
   return '<div class="xp"><i style="width:' + pct + '%"></i></div><div class="xptext"><span>' + li.exp + ' / ' + li.need + ' EXP</span><span>Level ' + (li.level + 1) + ' berikutnya</span></div>';
 }
@@ -731,7 +732,7 @@ function renderReview(r, you) {
     document.querySelectorAll('[data-rtab]').forEach(x => x.classList.toggle('active', x === t));
     document.querySelectorAll('[data-rpage]').forEach(x => x.classList.toggle('hidden', x.dataset.rpage !== t.dataset.rtab));
   }));
-  if (mine.progress) setTimeout(() => { const el = $('xpAnim'); if (!el) return; const a = mine.progress.after; el.querySelector('i').style.width = (a.exp / a.need * 100) + '%'; el.querySelector('.xptext span').textContent = a.exp + ' / ' + a.need + ' EXP'; el.querySelector('.xptext span:last-child').textContent = 'Level ' + (a.level + 1) + ' berikutnya'; }, 500);
+  if (mine.progress) setTimeout(() => { const el = $('xpAnim'); if (!el) return; const a = mine.progress.after; if (a.level === '∞') return; el.querySelector('i').style.width = (a.exp / a.need * 100) + '%'; el.querySelector('.xptext span').textContent = a.exp + ' / ' + a.need + ' EXP'; el.querySelector('.xptext span:last-child').textContent = 'Level ' + (a.level + 1) + ' berikutnya'; }, 500);
   api('/api/games/' + r.gameId + '/seen', 'POST').catch(() => {});
 }
 
