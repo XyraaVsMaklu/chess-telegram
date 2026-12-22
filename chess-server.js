@@ -486,6 +486,29 @@ function buildGroupNotice(update) {
   ].join('\n');
 }
 
+// Kirim pesan grup satu per satu; bila Telegram membalas 429, tunggu lalu coba lagi.
+let tgQueue = Promise.resolve();
+
+function sendGroupMessage(payload) {
+  const job = tgQueue.then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.ok) return;
+      const wait = Number(result.parameters && result.parameters.retry_after) || 0;
+      if (response.status !== 429 || !wait || wait > 120 || attempt >= 4) {
+        throw new Error(result.description || `Telegram HTTP ${response.status}`);
+      }
+      await new Promise(resolve => setTimeout(resolve, (wait + 1) * 1000));
+    }
+  });
+  tgQueue = job.catch(() => {});
+  return job;
+}
+
 async function sendChessGroupUpdate(update) {
   if (!TOKEN) {
     console.warn('[Chess Arena] BOT_TOKEN tidak tersedia; notifikasi grup dilewati.');
@@ -502,14 +525,7 @@ async function sendChessGroupUpdate(update) {
     [{ text: '📊 LEADERBOARD TERBARU', callback_data: 'chess_top_group' }]
   ] };
   const text = buildGroupNotice(update);
-  const post = async reply_markup => {
-    const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: GROUP_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.ok) throw new Error(result.description || `Telegram HTTP ${response.status}`);
-  };
+  const post = reply_markup => sendGroupMessage({ chat_id: GROUP_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup });
   try { await post(fancy); }
   catch (e) {
     // Jika Telegram menolak gaya/ikon tombol, kirim ulang dengan tombol sederhana.
@@ -541,14 +557,7 @@ async function sendChessGameStarted(g) {
     [{ text: 'TONTON', url: watchUrl, style: 'success', icon_custom_emoji_id: '5206308821626012868' }]
   ] };
   const plain = { inline_keyboard: [[{ text: '👁 TONTON', url: watchUrl }]] };
-  const post = async reply_markup => {
-    const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: GROUP_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.ok) throw new Error(result.description || `Telegram HTTP ${response.status}`);
-  };
+  const post = reply_markup => sendGroupMessage({ chat_id: GROUP_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup });
   try { await post(fancy); }
   catch (e) {
     if (/button|style|icon|emoji/i.test(e.message)) await post(plain); else throw e;
@@ -746,6 +755,14 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return send(res, 400, { error: 'Invalid request' }); }
     }
 
+    // CONFIG (publik: hanya nama bot dan app, untuk tautan bagikan)
+    if (u.pathname === '/api/config' && req.method === 'GET') {
+      return send(res, 200, {
+        botUsername: BOT_USERNAME,
+        appName: APP_NAME
+      });
+    }
+
     if (u.pathname !== '/api/leaderboard') {
       try {
         const body = req.method === 'POST' ? await read(req) : {};
@@ -829,14 +846,6 @@ const server = http.createServer(async (req, res) => {
         player: withLevel(me),
         pendingReview: me.unseenReview || null,
         active: ag ? cleanGame(ag) : null
-      });
-    }
-
-    // CONFIG (untuk tautan bagikan)
-    if (u.pathname === '/api/config' && req.method === 'GET') {
-      return send(res, 200, {
-        botUsername: BOT_USERNAME,
-        appName: APP_NAME
       });
     }
 
