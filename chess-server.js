@@ -1407,6 +1407,25 @@ function adjustPointsOnce(key, username, change) {
 adjustPointsOnce('2026-12-23-reset-pherine', 'pherine', () => 1000);
 adjustPointsOnce('2026-12-23-bonus-raa4sx', 'raa4sx', points => points + 3000);
 
+// Ubah jumlah pertandingan sekali jalan. Nilai lama disimpan di db.settings.statAdjustments.
+function setRecordOnce(key, username, wins, losses, draws) {
+  db.settings.statAdjustments = db.settings.statAdjustments || {};
+  if (db.settings.statAdjustments[key]) return;
+  const found = Object.values(db.players).filter(p => String(p.telegramUsername || '').toLowerCase() === username);
+  if (found.length !== 1) {
+    console.warn(`[Chess Arena] penyesuaian ${key}: ${found.length} akun cocok, dilewati.`);
+    return;
+  }
+  const p = found[0];
+  const before = { games: p.games, wins: p.wins, losses: p.losses, draws: p.draws };
+  Object.assign(p, { games: wins + losses + draws, wins, losses, draws });
+  db.settings.statAdjustments[key] = { id: p.id, before, at: Date.now() };
+  save();
+  console.log(`[Chess Arena] penyesuaian ${key}: M/K/S ${before.wins}/${before.losses}/${before.draws} -> ${wins}/${losses}/${draws}`);
+}
+setRecordOnce('2026-12-23-record-pherine', 'pherine', 0, 0, 0);
+setRecordOnce('2026-12-23-record-raa4sx', 'raa4sx', 274, 2, 0);
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
 });
