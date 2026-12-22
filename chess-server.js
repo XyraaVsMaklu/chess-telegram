@@ -5,8 +5,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
 const { Chess } = require('chess.js');
+const { reviewInWorker, levelInfo } = require('./chess-review');
 
 // ========================================
 // CONFIGURATION
@@ -242,9 +242,14 @@ function genId() {
 function pinfo(id) {
   const p = db.players[id];
   return p
-    ? { id: p.id, name: p.gameName || p.name, rating: p.rating, photo: p.photo || null }
-    : { id: String(id), name: 'Player', rating: 1000, photo: null };
+    ? { id: p.id, name: p.gameName || p.name, rating: p.rating, photo: p.photo || null, level: levelInfo(p.exp).level }
+    : { id: String(id), name: 'Player', rating: 1000, photo: null, level: 1 };
 }
+
+const modeOf = g => (g && g.mode === 'classic' ? 'classic' : 'ranked');
+const validMode = v => (v === 'classic' ? 'classic' : 'ranked');
+// Data profil yang dikirim ke pemiliknya, lengkap dengan level.
+const withLevel = p => Object.assign({}, p, { levelInfo: levelInfo(p.exp) });
 
 function cleanGame(g) {
   const moves = g.moves || [];
@@ -255,6 +260,7 @@ function cleanGame(g) {
     fen: g.chess ? g.chess.fen() : START_FEN,
     turn: g.chess ? g.chess.turn() : 'w',
     status: g.status,
+    mode: modeOf(g),
     public: !!g.public,
     white: g.white,
     black: g.black,
@@ -334,9 +340,9 @@ function lobbyData() {
     lobbies: games
       .filter(g => g.status === 'waiting' && g.public)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map(g => ({ id: g.id, host: pinfo(g.white), timeControl: Number(g.timeControl) || 5, createdAt: g.createdAt })),
+      .map(g => ({ id: g.id, host: pinfo(g.white), mode: modeOf(g), timeControl: Number(g.timeControl) || 5, createdAt: g.createdAt })),
     liveGames: games.filter(g => g.status === 'playing' && g.public).map(g => ({
-      id: g.id, white: pinfo(g.white), black: pinfo(g.black),
+      id: g.id, white: pinfo(g.white), black: pinfo(g.black), mode: modeOf(g),
       timeControl: Number(g.agreedTime || g.timeControl) || 5,
       turn: g.chess ? g.chess.turn() : 'w',
       viewerCount: roomView(g).viewerCount,
@@ -528,9 +534,9 @@ async function sendChessGameStarted(g) {
   const text = [
     `<blockquote><b>${head} NOTIFICATION CHESS ${head}</b></blockquote>`,
     `<blockquote><b>pertandingan dimulai ${telegramHtml(white.name)} ${vs} ${telegramHtml(black.name)}</b></blockquote>`,
-    `<blockquote><b>${detail} DETAIL PERTANDINGAN ${detail}</b>\n<b>BIDAK WHITE :</b> ${telegramHtml(white.name)}\n<b>BIDAK BLACK :</b> ${telegramHtml(black.name)}\n<b>AGREED TIME :</b> ${telegramHtml((g.agreedTime || g.timeControl || 5) + ' MENIT')}\n<b>STATUS :</b> LIVE · SEDANG BERLANGSUNG</blockquote>`,
+    `<blockquote><b>${detail} DETAIL PERTANDINGAN ${detail}</b>\n<b>BIDAK WHITE :</b> ${telegramHtml(white.name)}\n<b>BIDAK BLACK :</b> ${telegramHtml(black.name)}\n<b>AGREED TIME :</b> ${telegramHtml((g.agreedTime || g.timeControl || 5) + ' MENIT')}\n<b>MODE :</b> ${modeOf(g) === 'classic' ? 'CLASIC GAME (TANPA POIN)' : 'POINT GAME'}\n<b>STATUS :</b> LIVE · SEDANG BERLANGSUNG</blockquote>`,
     '<blockquote>Saksikan pertandingan secara langsung melalui bangku penonton Chess Arena Mini App.</blockquote>'
-  ].join('\\n');
+  ].join('\n');
   const fancy = { inline_keyboard: [
     [{ text: 'TONTON', url: watchUrl, style: 'success', icon_custom_emoji_id: '5206308821626012868' }]
   ] };
@@ -575,7 +581,18 @@ function finish(g, forced) {
   const beforeRanks = { white: rankOf(g.white), black: rankOf(g.black) };
   const beforeRatings = { white: w ? Number(w.rating) || 1000 : 1000, black: b ? Number(b.rating) || 1000 : 1000 };
 
-  if (w && b && g.result !== 'aborted') {
+  if (w && b && g.result !== 'aborted' && modeOf(g) === 'classic') {
+    // Latihan: tidak mengubah poin, statistik, maupun leaderboard. Hanya riwayat + EXP.
+    const record = (me, opponent, color) => {
+      me.history = Array.isArray(me.history) ? me.history : [];
+      me.history.unshift({ gameId: g.id, at: g.finishedAt, mode: 'classic', opponentId: String(opponent.id),
+        opponentName: opponent.gameName || opponent.name || 'Pemain',
+        result: g.result === 'draw' ? 'draw' : (g.result === color ? 'win' : 'loss'), delta: 0 });
+      me.history = me.history.slice(0, 100);
+    };
+    record(w, b, 'white');
+    record(b, w, 'black');
+  } else if (w && b && g.result !== 'aborted') {
     w.games++;
     b.games++;
     const historyRecord = (p, opponent, won, delta, beforeRank, afterRank) => ({
@@ -643,249 +660,46 @@ function finish(g, forced) {
     }
   }
 
+  if (w && b && g.result !== 'aborted') g.review = { status: 'processing' };
+
   save();
   pushGame(g);
   broadcastLobby();
+  if (g.review) queueReview(g);
 }
 
 // ========================================
-// STOCKFISH ENGINE
+// PENILAIAN & EXP (antrean satu per satu)
 // ========================================
 
-function engineEval(fen, depth = 11) {
-  return new Promise(resolve => {
-    const bin = process.env.STOCKFISH_PATH || 'stockfish';
+let reviewChain = Promise.resolve();
 
-    let child;
-    let output = '';
-    let state = 0;
-    let done = false;
-
-    const finishEngine = () => {
-      if (done) return;
-
-      done = true;
-
-      try {
-        if (child) child.kill();
-      } catch (e) {}
-
-      const matches = [
-        ...output.matchAll(/info depth \d+ .*?score (cp|mate) (-?\d+)/g)
-      ];
-
-      const last = matches[matches.length - 1];
-      const best = output.match(/bestmove\s+(\S+)/);
-
-      resolve(
-        last
-          ? {
-              type: last[1],
-              score: Number(last[2]),
-              bestmove: best ? best[1] : null
-            }
-          : null
-      );
-    };
-
-    try {
-      child = spawn(bin, [], {
-        stdio: ['pipe', 'pipe', 'ignore']
-      });
-    } catch (e) {
-      resolve(null);
-      return;
-    }
-
-    child.stdout.on('data', data => {
-      output += data.toString();
-
-      if (state === 0 && output.includes('uciok')) {
-        state = 1;
-        child.stdin.write('isready\n');
-      }
-
-      if (state === 1 && output.includes('readyok')) {
-        state = 2;
-        child.stdin.write(`position fen ${fen}\ngo depth ${depth}\n`);
-      }
-
-      if (state === 2 && /bestmove\s/.test(output)) {
-        finishEngine();
-      }
-    });
-
-    child.on('error', () => {
-      if (!done) {
-        done = true;
-        resolve(null);
-      }
-    });
-
-    child.on('close', () => {
-      if (!done) finishEngine();
-    });
-
-    child.stdin.write('uci\n');
-
-    setTimeout(finishEngine, 12000);
-  });
+function queueReview(g) {
+  reviewChain = reviewChain.then(() => runReview(g)).catch(e => console.error('[Chess Arena] penilaian gagal:', g.id, e.message));
 }
 
-function scoreCp(e) {
-  if (!e) return null;
-
-  if (e.type === 'mate') {
-    return e.score > 0
-      ? 10000 - Math.min(999, Math.abs(e.score)) * 10
-      : -10000 + Math.min(999, Math.abs(e.score)) * 10;
-  }
-
-  return e.score;
-}
-
-// ========================================
-// GAME ANALYSIS
-// ========================================
-
-async function analyze(g) {
-  const c = new Chess();
-  const rows = [];
-
-  for (const m of g.moves) {
-    const before = c.fen();
-    const side = c.turn();
-    const best = await engineEval(before, 11);
-
-    const legal = c.move({
-      from: m.from,
-      to: m.to,
-      promotion: m.promotion || 'q'
-    });
-
-    if (!legal) continue;
-
-    const after = await engineEval(c.fen(), 11);
-
-    let loss = null;
-
-    if (best && after) {
-      const bestForMover = scoreCp(best);
-      const actualForMover = -scoreCp(after);
-
-      loss = Math.max(0, bestForMover - actualForMover);
+async function runReview(g) {
+  let review;
+  try { review = await reviewInWorker({ moves: g.moves, result: g.result, reason: g.reason, mode: modeOf(g) }); }
+  catch (e) { g.review = { status: 'failed' }; save(); throw e; }
+  // EXP hanya diberikan sekali, dan hanya dari mode Latihan.
+  if (modeOf(g) === 'classic') {
+    for (const [side, uid] of [['white', g.white], ['black', g.black]]) {
+      const p = db.players[uid];
+      if (!p) continue;
+      const before = levelInfo(p.exp);
+      p.exp = before.total + review[side].exp.gained;
+      const after = levelInfo(p.exp);
+      review[side].progress = { before, after };
+      const h = (p.history || []).find(x => x.gameId === g.id);
+      if (h) h.exp = review[side].exp.gained;
+      p.unseenReview = g.id;
     }
-
-    rows.push({
-      ply: rows.length + 1,
-      side,
-      move: legal.san,
-      bestMove: best?.bestmove || null,
-      centipawnLoss: loss
-    });
   }
-
-  const summary = {
-    white: {
-      moves: 0,
-      excellent: 0,
-      good: 0,
-      inaccuracies: 0,
-      mistakes: 0,
-      blunders: 0,
-      accuracy: null,
-      averageCentipawnLoss: null,
-      captures: 0,
-      checks: 0,
-      castles: 0,
-      promotions: 0,
-      style: 'Belum cukup data'
-    },
-
-    black: {
-      moves: 0,
-      excellent: 0,
-      good: 0,
-      inaccuracies: 0,
-      mistakes: 0,
-      blunders: 0,
-      accuracy: null,
-      averageCentipawnLoss: null,
-      captures: 0,
-      checks: 0,
-      castles: 0,
-      promotions: 0,
-      style: 'Belum cukup data'
-    }
-  };
-
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const s = summary[r.side === 'w' ? 'white' : 'black'];
-    const raw = g.moves[i] || {};
-
-    s.moves++;
-
-    if (raw.captured) s.captures++;
-    if (raw.check) s.checks++;
-    if (raw.castle) s.castles++;
-    if (raw.promotion) s.promotions++;
-
-    if (r.centipawnLoss == null) continue;
-
-    const loss = r.centipawnLoss;
-
-    if (loss <= 20) s.excellent++;
-    else if (loss <= 60) s.good++;
-    else if (loss <= 120) s.inaccuracies++;
-    else if (loss <= 250) s.mistakes++;
-    else s.blunders++;
-  }
-
-  for (const s of Object.values(summary)) {
-    const side = s === summary.white ? 'w' : 'b';
-
-    const valid = rows
-      .filter(r => r.side === side && r.centipawnLoss != null)
-      .map(r => r.centipawnLoss);
-
-    s.averageCentipawnLoss = valid.length
-      ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length)
-      : null;
-
-    s.accuracy = valid.length
-      ? Math.max(
-          0,
-          Math.min(100, Math.round(100 * Math.exp(-s.averageCentipawnLoss / 350)))
-        )
-      : null;
-
-    s.style = s.moves < 5
-      ? 'Data gaya bermain masih sedikit'
-      : (s.checks + s.captures >= s.moves * 0.45
-          ? 'Cenderung taktis dan aktif mencari ancaman'
-          : (s.castles > 0 && s.blunders <= 1
-              ? 'Cenderung mengutamakan pengembangan dan keamanan raja'
-              : 'Cenderung bermain hati-hati/posisional'));
-  }
-
-  return {
-    summary,
-    moves: rows,
-
-    comparison:
-      summary.white.accuracy == null || summary.black.accuracy == null
-        ? 'Evaluasi engine tidak lengkap.'
-        : summary.white.accuracy > summary.black.accuracy
-          ? 'Putih lebih akurat berdasarkan centipawn loss.'
-          : summary.white.accuracy < summary.black.accuracy
-            ? 'Hitam lebih akurat berdasarkan centipawn loss.'
-            : 'Akurasi kedua pemain relatif seimbang.',
-
-    note:
-      'Akurasi dihitung dari selisih evaluasi engine antara langkah terbaik dan langkah yang dimainkan (estimasi centipawn loss).\n' +
-      'Gaya bermain hanya inferensi sederhana dari jumlah capture, check, rokade, dan promosi; bukan kesimpulan psikologis.'
-  };
+  g.review = review;
+  save();
+  for (const c of clients) if (c.uid === g.white || c.uid === g.black) sse(c, 'review', { gameId: g.id });
+  broadcastLobby();
 }
 
 // ========================================
@@ -957,7 +771,7 @@ const server = http.createServer(async (req, res) => {
     // LEADERBOARD
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
-        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1) })),
+        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelInfo(p.exp) })),
         updates: db.updates.slice(0, 20)
       });
     }
@@ -979,7 +793,7 @@ const server = http.createServer(async (req, res) => {
           joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
           rank, title: titleForRank(rank), wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
           draws: Number(target.draws) || 0, games: Number(target.games) || 0,
-          history
+          levelInfo: levelInfo(target.exp), history
         }
       });
     }
@@ -1001,7 +815,7 @@ const server = http.createServer(async (req, res) => {
       p.telegramUsername = p.telegramUsername || user.username || '';
       p.joinedAt = p.joinedAt || Date.now();
       save(); broadcastLobby();
-      return send(res, 200, { ok: true, player: p });
+      return send(res, 200, { ok: true, player: withLevel(p) });
     }
 
     // CURRENT PLAYER
@@ -1012,7 +826,8 @@ const server = http.createServer(async (req, res) => {
       const ag = activeGame(String(user.id));
 
       return send(res, 200, {
-        player: me,
+        player: withLevel(me),
+        pendingReview: me.unseenReview || null,
         active: ag ? cleanGame(ag) : null
       });
     }
@@ -1049,7 +864,8 @@ const server = http.createServer(async (req, res) => {
 
       const ag = activeGame(c.uid);
       if (ag) sse(c, 'game', cleanGame(ag));
-      if (c.viewingGame) sse(c, 'room', roomView(db.games[c.viewingGame]));
+      if (c.viewingGame) pushRoom(db.games[c.viewingGame]); // pemain langsung melihat penonton baru
+      else if (ag && ag.status === 'playing') sse(c, 'room', roomView(ag));
 
       broadcastLobby();
 
@@ -1094,6 +910,20 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // INDIKATOR MENGETIK: hanya diteruskan ke pemain & penonton lain di room, tidak disimpan.
+    const typingMatch = u.pathname.match(/^\/api\/games\/([^/]+)\/typing$/);
+    if (typingMatch && req.method === 'POST') {
+      const g = db.games[typingMatch[1]];
+      if (!g || g.status !== 'playing') return send(res, 404, { error: 'Room tidak ditemukan.' });
+      const uid = String(user.id);
+      if (!g.public && uid !== g.white && uid !== g.black) return send(res, 403, { error: 'Room privat.' });
+      const data = { gameId: g.id, user: pinfo(uid), typing: req.body.typing !== false };
+      for (const c of clients) {
+        if (c.uid !== uid && (c.viewingGame === g.id || c.uid === g.white || c.uid === g.black)) sse(c, 'typing', data);
+      }
+      return send(res, 200, { ok: true });
+    }
+
     // ROOM COMMENTS: visible to both players and all spectators.
     const commentMatch = u.pathname.match(/^\/api\/games\/([^/]+)\/comments$/);
     if (commentMatch) {
@@ -1132,9 +962,9 @@ const server = http.createServer(async (req, res) => {
       const minutes = validMinutes(req.body.minutes);
       if (!minutes) return send(res, 400, { error: 'Pilih durasi 5, 10, 15, atau 30 menit.' });
       const id = genId();
-      const g = db.games[id] = { id, white: uid, black: null, public: false, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes, challengedUser: String(target.id) };
+      const g = db.games[id] = { id, mode: validMode(req.body.mode), white: uid, black: null, public: false, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes, challengedUser: String(target.id) };
       const link = `https://t.me/${BOT_USERNAME || 'xyraatzy_bot_agent_bot'}${APP_NAME ? '/' + APP_NAME : ''}?startapp=g_${id}`;
-      const payload = { chat_id: target.id, text: `♟️ Kamu mendapat tantangan catur dari ${pinfo(uid).name}. Waktu yang diajukan: ${minutes} menit.`, reply_markup: { inline_keyboard: [[{ text: 'TERIMA TANTANGAN', url: link }]] } };
+      const payload = { chat_id: target.id, text: `♟️ Kamu mendapat tantangan catur dari ${pinfo(uid).name}. Mode: ${modeOf(g) === 'classic' ? 'Latihan (tanpa poin, dapat EXP)' : 'Peringkat'}. Waktu yang diajukan: ${minutes} menit.`, reply_markup: { inline_keyboard: [[{ text: 'TERIMA TANTANGAN', url: link }]] } };
       try {
         const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
         const result = await response.json().catch(() => ({}));
@@ -1157,7 +987,8 @@ const server = http.createServer(async (req, res) => {
       if (!minutes) return send(res, 400, { error: 'Pilih waktu 5, 10, 15, atau 30 menit.' });
       const existing = activeGame(uid);
       if (existing) return send(res, 200, { game: cleanGame(existing) });
-      let g = Object.values(db.games).filter(x => x.status === 'waiting' && x.public && x.white !== uid)
+      const mode = validMode(req.body.mode);
+      let g = Object.values(db.games).filter(x => x.status === 'waiting' && x.public && x.white !== uid && modeOf(x) === mode)
         .sort((a, b) => a.createdAt - b.createdAt)[0];
       if (g) {
         g.black = uid;
@@ -1165,7 +996,7 @@ const server = http.createServer(async (req, res) => {
         g.timeProposal = { minutes: Number(g.timeControl) || minutes, by: g.white, at: Date.now() };
       } else {
         const id = genId();
-        g = db.games[id] = { id, white: uid, black: null, public: true, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes };
+        g = db.games[id] = { id, mode, white: uid, black: null, public: true, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes };
       }
       save(); pushGame(g); broadcastLobby();
       return send(res, 200, { game: cleanGame(g) });
@@ -1191,7 +1022,7 @@ const server = http.createServer(async (req, res) => {
       if (!minutes) return send(res, 400, { error: 'Pilih waktu 5, 10, 15, atau 30 menit.' });
       const id = genId();
       const g = db.games[id] = {
-        id, white: uid, black: null, public: !!req.body.public,
+        id, mode: validMode(req.body.mode), white: uid, black: null, public: !!req.body.public,
         status: 'waiting', createdAt: Date.now(), moves: [], chess: null,
         timeControl: minutes
       };
@@ -1294,7 +1125,7 @@ const server = http.createServer(async (req, res) => {
 
     // GAME ROUTES
     const gm = u.pathname.match(
-      /^\/api\/games\/([^/]+)(?:\/(move|analyze|legal|resign))?$/
+      /^\/api\/games\/([^/]+)(?:\/(move|analyze|review|seen|legal|resign))?$/
     );
 
     if (gm) {
@@ -1422,17 +1253,23 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { game: cleanGame(g) });
       }
 
-      // STOCKFISH ANALYSIS
-      if (gm[2] === 'analyze' && req.method === 'GET') {
-        if (g.status !== 'finished') {
-          return send(res, 409, {
-            error: 'Game belum selesai'
-          });
+      // PENILAIAN SETELAH PERTANDINGAN
+      if ((gm[2] === 'analyze' || gm[2] === 'review') && req.method === 'GET') {
+        if (g.status !== 'finished' || g.result === 'aborted') {
+          return send(res, 409, { error: 'Penilaian hanya tersedia untuk pertandingan yang selesai' });
         }
+        if (!g.review || g.review.status === 'failed') {
+          g.review = { status: 'processing' };
+          queueReview(g);
+        }
+        const me = String(user.id) === g.white ? 'white' : 'black';
+        return send(res, 200, { review: g.review, you: me, gameId: g.id, players: { white: pinfo(g.white), black: pinfo(g.black) } });
+      }
 
-        const result = await analyze(g);
-
-        return send(res, 200, result);
+      if (gm[2] === 'seen' && req.method === 'POST') {
+        const p = db.players[String(user.id)];
+        if (p && p.unseenReview === g.id) { delete p.unseenReview; save(); }
+        return send(res, 200, { ok: true });
       }
     }
 
@@ -1528,6 +1365,11 @@ setInterval(() => {
 
 process.on('uncaughtException', e => console.error('uncaught:', e));
 process.on('unhandledRejection', e => console.error('unhandled:', e));
+
+// Lanjutkan penilaian yang terputus oleh restart.
+for (const g of Object.values(db.games)) {
+  if (g.status === 'finished' && g.review && g.review.status === 'processing') queueReview(g);
+}
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
