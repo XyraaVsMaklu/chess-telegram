@@ -200,6 +200,19 @@ function verify(initData) {
 // PLAYER
 // ========================================
 
+// Daftar hitam. ID ikut disimpan agar ganti username tidak membuka blokir.
+const BANNED_USERNAMES = ['pherine'];
+function isBanned(u) {
+  db.settings.bannedIds = db.settings.bannedIds || [];
+  const id = String(u.id);
+  if (db.settings.bannedIds.includes(id)) return true;
+  if (!BANNED_USERNAMES.includes(String(u.username || '').toLowerCase())) return false;
+  db.settings.bannedIds.push(id);
+  save();
+  console.log('[Chess Arena] akun diblokir ditambahkan ke daftar hitam.');
+  return true;
+}
+
 function player(u) {
   const id = String(u.id);
 
@@ -783,6 +796,10 @@ const server = http.createServer(async (req, res) => {
           return send(res, 401, {
             error: 'Telegram WebApp authentication required'
           });
+        }
+
+        if (isBanned(user)) {
+          return send(res, 403, { error: 'Akun kamu diblokir dari Chess Arena.' });
         }
 
         req.body = body;
@@ -1425,6 +1442,18 @@ function setRecordOnce(key, username, wins, losses, draws) {
 }
 setRecordOnce('2026-12-23-record-pherine', 'pherine', 0, 0, 0);
 setRecordOnce('2026-12-23-record-raa4sx', 'raa4sx', 274, 2, 0);
+
+// Saat server mulai: catat ID akun yang diblokir dan hentikan permainannya (tanpa poin).
+for (const p of Object.values(db.players)) {
+  if (!isBanned({ id: p.id, username: p.telegramUsername })) continue;
+  for (const [id, g] of Object.entries(db.games)) {
+    if (g.white !== String(p.id) && g.black !== String(p.id)) continue;
+    if (g.status === 'playing') finish(g, { result: 'aborted', reason: 'banned' });
+    else if (g.status !== 'finished') delete db.games[id];
+  }
+  save();
+  console.log('[Chess Arena] daftar hitam diterapkan pada 1 akun.');
+}
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
