@@ -264,6 +264,7 @@ body>main>.head{background:linear-gradient(105deg,#ffd54a,#ff9f43 45%,#ff5d8f)!i
 .ctable td.win{background:#b8f5d2}
 #typeNote{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:104px;right:10px;z-index:60;background:rgba(23,23,23,.5);color:#fff;font-size:12px;font-weight:700;padding:8px 12px;border-radius:12px;pointer-events:none;backdrop-filter:blur(3px)}
 .typing{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px}.dots{display:inline-flex;gap:4px;background:#eee;color:#171717;padding:9px 11px;border-radius:14px}.dots i{width:6px;height:6px;border-radius:50%;background:#555;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes dot{40%{transform:translateY(-4px)}}
+.profiletop .info h2{margin-bottom:34px}#adminSearch,#adminReason,#adminTitleText{letter-spacing:normal!important;text-transform:none!important;font-size:15px!important;text-align:left!important}.admin-card{border:3px solid #171717;padding:10px;margin:10px 0;background:#fff;color:#111}.admin-card small{display:block;margin:2px 0}.admin-card .row{flex-wrap:wrap;gap:6px;margin-top:8px}.customtitle{display:inline-block;margin-top:4px;padding:3px 8px;border:2px solid #171717;background:#ffe45c;color:#111;font-size:10px;font-weight:900}
 </style>
 </head>
 <body>
@@ -284,6 +285,7 @@ body>main>.head{background:linear-gradient(105deg,#ffd54a,#ff9f43 45%,#ff5d8f)!i
 <button class="profilebar" data-act="profile" data-id="me" type="button"><span id="dashAvatar" class="av">?</span><span class="profilecopy"><b id="dashProfileName">Halo, Pemain</b><small id="dashProfileUser">Lihat profil dan riwayat pertandingan</small></span><span>›</span></button>
 
 <div id="levelCard" class="levelcard"></div>
+<button class="btn alt hidden" id="adminBtn" data-act="admin">🛡 PANEL ADMIN</button>
 <section class="stats-grid" aria-label="Statistik pertandingan">
 <div class="stat-card blue"><div class="label">🏆 Rating</div><strong id="statRating">1000</strong></div>
 <div class="stat-card green"><div class="label">♟ Online</div><strong id="statOnline">0</strong></div>
@@ -405,9 +407,11 @@ async function openProfile(id) {
   const av=p.photo?'<img src="'+esc(p.photo)+'" style="width:100%;height:100%;object-fit:cover;border-radius:50%" alt="">':esc((p.name||'?').slice(0,1).toUpperCase());
   const rankTitle=p.rank===1?'♛ THE KING CHESS':p.rank===2?'♞ THE ROYAL KNIGHT':p.rank===3?'✦ CHESS PRODIGY':'';
   const hist=(p.history||[]).map(m=>'<div class="historyrow"><div class="historymain"><b>vs '+esc(m.opponentName)+'</b><small>'+date(m.at)+'</small><small>'+(m.mode==='classic'?'Clasic Game · tanpa poin':'Top leaderboard: '+(m.beforeRank||'—')+' → '+(m.afterRank||'—'))+'</small></div><span class="resultpill '+(m.result==='win'?'win':m.result==='loss'?'loss':'draw')+'">'+(m.result==='win'?'MENANG':m.result==='loss'?'KALAH':'SERI')+'<br>'+(m.mode==='classic'?'+'+Number(m.exp||0)+' EXP':(Number(m.delta)>0?'+':'')+Number(m.delta||0)+' poin')+'</span></div>').join('')||'<div class="empty">Belum ada riwayat pertandingan dalam 7 hari terakhir.</div>';
-  const isDeveloper=String(p.telegramUsername||'').replace(/^@/,'').toLowerCase()==='raa4sx';
-  const developerBadge=isDeveloper?'<span class="verify-wrap"><span class="verify-bubble">Profile Terverifikasi</span><span class="verify-badge"><span class="verify-check">✓</span> DEVELOPER CHESS</span></span>':'';
-  sheet('<div class="profilehero '+(p.coverPhoto?'has-cover':'')+'">'+(p.coverPhoto?'<img class="profilehero-image" src="'+esc(p.coverPhoto)+'" alt="Foto sampul profil">':'')+'<span class="coverlabel">✦ PLAYER PROFILE</span></div><div class="profiletop"><div class="av">'+av+'</div><div class="info"><h2>'+esc(p.name)+'</h2>'+developerBadge+(rankTitle?'<span class="leader-title profile-rank-title">'+rankTitle+'</span>':'')+'<div class="muted">@'+esc(p.gameUsername||'belum-diatur')+'</div><div class="muted">Telegram: '+(p.telegramUsername?'@'+esc(p.telegramUsername):'Tidak tersedia')+'</div></div></div><div class="levelcard"><div class="top">'+lvTag(p.levelInfo&&p.levelInfo.level)+'<b>Total '+((p.levelInfo&&p.levelInfo.total)||0)+' EXP</b></div>'+xpBar(p.levelInfo)+'</div><div class="profilegrid"><div class="profilemetric">LEADERBOARD<b>#'+(p.rank||'—')+'</b></div><div class="profilemetric">RATING<b>'+p.rating+'</b></div><div class="profilemetric">MENANG<b>'+p.wins+'</b></div><div class="profilemetric">KALAH<b>'+p.losses+'</b></div></div><p>'+esc(p.bio||'Pemain ini belum menulis bio.')+'</p><p class="profilehint">Bergabung: '+date(p.joinedAt)+'</p><div class="profiletabs"><button class="profiletab active" data-profile-tab="0">PROFIL</button><button class="profiletab" data-profile-tab="1">RIWAYAT 7 HARI</button></div><div id="profilePage" class="profilepage"><div class="muted">Total pertandingan: '+p.games+' · Seri: '+p.draws+'</div>'+(own?'<button class="btn" data-act="editProfile">EDIT PROFIL</button>':'')+'</div><div id="historyPage" class="profilepage hidden">'+hist+'</div><button class="btn alt" data-act="close">TUTUP</button>');
+  const isDeveloper=!!p.isAdmin;
+  const verify=(label,bubble)=>'<span class="verify-wrap">'+(bubble?'<span class="verify-bubble">Profile Terverifikasi</span>':'')+'<span class="verify-badge"><span class="verify-check">✓</span> '+label+'</span></span>';
+  const customTitle=p.customTitle?'<span class="customtitle">'+esc(p.customTitle)+'</span>':'';
+  const developerBadge=isDeveloper?verify('ADMIN')+' '+verify('DEVELOPER CHESS',true):'';
+  sheet('<div class="profilehero '+(p.coverPhoto?'has-cover':'')+'">'+(p.coverPhoto?'<img class="profilehero-image" src="'+esc(p.coverPhoto)+'" alt="Foto sampul profil">':'')+'<span class="coverlabel">✦ PLAYER PROFILE</span></div><div class="profiletop"><div class="av">'+av+'</div><div class="info"><h2>'+esc(p.name)+'</h2>'+developerBadge+customTitle+(rankTitle?'<span class="leader-title profile-rank-title">'+rankTitle+'</span>':'')+'<div class="muted">@'+esc(p.gameUsername||'belum-diatur')+'</div><div class="muted">Telegram: '+(p.telegramUsername?'@'+esc(p.telegramUsername):'Tidak tersedia')+'</div></div></div><div class="levelcard"><div class="top">'+lvTag(p.levelInfo&&p.levelInfo.level)+'<b>Total '+((p.levelInfo&&p.levelInfo.total)||0)+' EXP</b></div>'+xpBar(p.levelInfo)+'</div><div class="profilegrid"><div class="profilemetric">LEADERBOARD<b>#'+(p.rank||'—')+'</b></div><div class="profilemetric">RATING<b>'+p.rating+'</b></div><div class="profilemetric">MENANG<b>'+p.wins+'</b></div><div class="profilemetric">KALAH<b>'+p.losses+'</b></div></div><p>'+esc(p.bio||'Pemain ini belum menulis bio.')+'</p><p class="profilehint">Bergabung: '+date(p.joinedAt)+'</p><div class="profiletabs"><button class="profiletab active" data-profile-tab="0">PROFIL</button><button class="profiletab" data-profile-tab="1">RIWAYAT 7 HARI</button></div><div id="profilePage" class="profilepage"><div class="muted">Total pertandingan: '+p.games+' · Seri: '+p.draws+'</div>'+(own?'<button class="btn" data-act="editProfile">EDIT PROFIL</button>':'')+'</div><div id="historyPage" class="profilepage hidden">'+hist+'</div><button class="btn alt" data-act="close">TUTUP</button>');
   const tabs=document.querySelectorAll('[data-profile-tab]'),setPage=n=>{$('profilePage').classList.toggle('hidden',n!==0);$('historyPage').classList.toggle('hidden',n!==1);tabs.forEach(t=>t.classList.toggle('active',Number(t.dataset.profileTab)===n));};
   tabs.forEach(t=>t.addEventListener('click',()=>setPage(Number(t.dataset.profileTab))));
   let sx=0;$('sheetBody').addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX},{passive:true});$('sheetBody').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>55)setPage(dx<0?1:0)},{passive:true});
@@ -434,6 +438,7 @@ function connect() {
   es = new EventSource(API + '/api/stream?initData=' + encodeURIComponent(initData) + watchParam);
   es.addEventListener('lobby', e => { S.lobby = JSON.parse(e.data); if (S.view === 'dash') renderDash(); });
   es.addEventListener('game', e => onGame(JSON.parse(e.data)));
+  es.addEventListener('banned', () => { es.close(); sheet('<h2>⛔ AKUN DIBLOKIR</h2><p>Akun kamu diblokir dari Chess Arena.</p>'); });
   es.addEventListener('typing', e => onTyping(JSON.parse(e.data)));
   es.addEventListener('review', e => refreshMe());
   es.addEventListener('room', e => { const d = JSON.parse(e.data); if (S.game && S.game.id === d.game.id) { S.room = d; if (S.view === 'game') renderSocial(); } });
@@ -497,6 +502,7 @@ function renderDash() {
   $('statOnline').textContent = L.online || 0;
   $('statLive').textContent = (L.liveGames || []).length;
   $('statLobbies').textContent = (L.lobbies || []).length;
+  $('adminBtn').classList.toggle('hidden', !(S.me && S.me.isAdmin));
   const li = (S.me && S.me.levelInfo) || { level: 1, exp: 0, need: 100, total: 0 };
   $('levelCard').innerHTML = '<div class="top">' + lvTag(li.level) + '<b>Total ' + (li.total || 0) + ' EXP</b></div>' + xpBar(li);
   $('playingN').textContent = L.playing ? L.playing + ' game berlangsung' : '';
@@ -763,6 +769,41 @@ $('board').addEventListener('click', async e => {
   } else { S.sel = null; renderGame(); }
 });
 
+/* ---------- panel admin ---------- */
+let adminPlayers = [];
+function adminCards(query) {
+  const q = String(query || '').toLowerCase().replace(/^@/, '');
+  const list = adminPlayers.filter(p => !q || (p.name + ' ' + p.telegramUsername + ' ' + p.id).toLowerCase().includes(q));
+  return list.slice(0, 50).map(p => {
+    const btn = (act, label, cls) => '<button class="btn sm ' + cls + '" data-act="' + act + '" data-id="' + esc(p.id) + '">' + label + '</button>';
+    return '<div class="admin-card"><b>' + esc(p.name) + '</b>' + (p.isAdmin ? ' <span class="customtitle">✓ ADMIN</span>' : '') + (p.title ? ' <span class="customtitle">' + esc(p.title) + '</span>' : '')
+      + '<small>' + (p.telegramUsername ? '@' + esc(p.telegramUsername) : 'tanpa username') + '</small>'
+      + '<small>' + p.rating + ' poin · ' + p.wins + 'M / ' + p.losses + 'K / ' + p.draws + 'S</small>'
+      + (p.banned ? '<small>⛔ DIBLOKIR: ' + esc(p.banned) + '</small>' : '')
+      + '<div class="row">' + btn('adminTitle', 'TITLE', 'alt')
+      + (p.isAdmin ? '' : btn('adminReset', 'RESET', 'alt') + (p.banned ? btn('adminUnban', 'UNBAN', 'ok') : btn('adminBan', 'BAN', 'danger'))) + '</div></div>';
+  }).join('') || '<div class="empty">Pemain tidak ditemukan.</div>';
+}
+async function openAdmin(query) {
+  adminPlayers = (await api('/api/admin/players')).players;
+  sheet('<h2>🛡 PANEL ADMIN</h2><input id="adminSearch" placeholder="Cari nama atau @username" autocomplete="off" value="' + esc(query || '') + '"><div id="adminList">' + adminCards(query) + '</div><button class="btn alt" data-act="close">TUTUP</button>');
+}
+document.addEventListener('input', e => { if (e.target.id === 'adminSearch') $('adminList').innerHTML = adminCards(e.target.value); });
+const adminTarget = id => adminPlayers.find(p => p.id === id) || { name: 'pemain', title: '' };
+async function adminDo(body, done) {
+  const q = $('adminSearch') ? $('adminSearch').value : '';
+  await api('/api/admin/action', 'POST', body);
+  toast(done);
+  await openAdmin(q);
+}
+function adminForm(title, id, field, placeholder, value, act) {
+  sheet('<h2>' + title + '</h2><p><b>' + esc(adminTarget(id).name) + '</b></p><input id="' + field + '" maxlength="' + (field === 'adminTitleText' ? 30 : 150) + '" placeholder="' + placeholder + '" value="' + esc(value) + '"><button class="btn" data-act="' + act + '" data-id="' + esc(id) + '">SIMPAN</button><button class="btn alt" data-act="admin">KEMBALI</button>');
+}
+function confirmDo(question, run) {
+  const go = ok => { if (ok) guard(run); };
+  if (tg && tg.showConfirm) tg.showConfirm(question, go); else go(confirm(question));
+}
+
 /* ---------- aksi ---------- */
 async function guard(fn) { try { await fn(); } catch (e) { toast(e.message); } }
 function shareLink(id) {
@@ -786,6 +827,13 @@ let pendingCover = '';
 let coverSource=null;
 document.addEventListener('change', e => { if (e.target && e.target.id === 'pfCover' && e.target.files && e.target.files[0]) { const file=e.target.files[0]; if(!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast('Gunakan JPG, PNG, atau WEBP.'); if(file.size>15*1024*1024)return toast('Ukuran foto maksimal 15 MB.'); const reader=new FileReader(); reader.onload=()=>{ const img=new Image(); img.onload=()=>{ coverSource=img; const preview=$('coverPreview'); if(preview){preview.dataset.original=reader.result;preview.src=reader.result;preview.style.display='block';preview.style.objectFit='cover';preview.style.objectPosition='50% 50%';preview.style.transform='scale(1)';} ['coverX','coverY','coverZoom'].forEach((id,i)=>{const el=$(id);if(el)el.value=i===2?100:50;}); }; img.onerror=()=>toast('Gambar tidak dapat dibaca.'); img.src=reader.result; }; reader.readAsDataURL(file); } });
 const ACT = {
+  async admin() { await openAdmin(); },
+  adminTitle(el) { adminForm('🏷 TITLE PEMAIN', el.dataset.id, 'adminTitleText', 'Kosongkan untuk menghapus title', adminTarget(el.dataset.id).title, 'adminTitleSave'); },
+  async adminTitleSave(el) { await adminDo({ action: 'title', id: el.dataset.id, title: $('adminTitleText').value }, 'Title disimpan'); },
+  adminBan(el) { adminForm('⛔ BAN PEMAIN', el.dataset.id, 'adminReason', 'Alasan (akan diumumkan di grup)', '', 'adminBanSave'); },
+  async adminBanSave(el) { await adminDo({ action: 'ban', id: el.dataset.id, reason: $('adminReason').value }, 'Pemain diblokir'); },
+  adminUnban(el) { const id = el.dataset.id; confirmDo('Buka blokir ' + adminTarget(id).name + '?', () => adminDo({ action: 'unban', id }, 'Blokir dibuka')); },
+  adminReset(el) { const id = el.dataset.id; confirmDo('Reset poin, rekor, EXP, dan riwayat ' + adminTarget(id).name + '?', () => adminDo({ action: 'reset', id }, 'Pemain direset')); },
   async profile(el) { await openProfile(el.dataset.id === 'me' ? (S.me && S.me.id) : el.dataset.id); },
   async editProfile() { const p=S.me||{}; coverSource=null; pendingCover=p.coverPhoto||''; sheet('<h2>EDIT PROFIL</h2><div class="profileform"><label>Foto sampul profil</label><div class="profile-cover-edit"><img id="coverPreview" src="'+(pendingCover||'')+'" alt="Pratinjau crop sampul" style="'+(pendingCover?'':'display:none')+'"></div><input id="pfCover" type="file" accept="image/png,image/jpeg,image/webp" style="letter-spacing:0;text-align:left;text-transform:none;font-size:14px"><div class="profilehint">Pilih foto, lalu atur potongan. Rasio sampul terkunci 10:3.</div><div class="cover-controls"><label>Geser horizontal<input id="coverX" type="range" min="0" max="100" value="50"></label><label>Geser vertikal<input id="coverY" type="range" min="0" max="100" value="50"></label><label style="grid-column:1/-1">Zoom<input id="coverZoom" type="range" min="100" max="220" value="100"></label></div><label>Nama dalam game</label><input id="pfName" maxlength="28" value="'+esc(p.gameName||p.name||'')+'"><label>Username dalam game</label><input id="pfUsername" maxlength="20" value="'+esc(p.gameUsername||'')+'" placeholder="contoh: raa_chess"><label>Bio</label><textarea id="pfBio" maxlength="180">'+esc(p.bio||'')+'</textarea><div class="profilehint">Username game unik, 3–20 karakter.</div></div><button class="btn" data-act="saveProfile">SIMPAN PROFIL</button><button class="btn alt" data-act="close">BATAL</button>'); const preview=$('coverPreview'),update=()=>{if(preview&&preview.dataset.original){preview.style.objectPosition=($('coverX').value||50)+'% '+($('coverY').value||50)+'%';preview.style.transform='scale('+((Number($('coverZoom').value)||100)/100)+')';}}; ['coverX','coverY','coverZoom'].forEach(id=>$(id).addEventListener('input',update)); },
   async saveProfile() { try { const preview=$('coverPreview'); if(coverSource&&preview&&preview.dataset.original){const W=1200,H=360,zoom=(Number($('coverZoom').value)||100)/100,base=Math.max(W/coverSource.width,H/coverSource.height),scale=base*zoom,sw=W/scale,sh=H/scale,maxX=Math.max(0,coverSource.width-sw),maxY=Math.max(0,coverSource.height-sh),x=maxX*(Number($('coverX').value)/100),y=maxY*(Number($('coverY').value)/100),canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('Browser tidak mendukung pemrosesan gambar.');ctx.drawImage(coverSource,x,y,sw,sh,0,0,W,H);let quality=.82;pendingCover=canvas.toDataURL('image/jpeg',quality);while(pendingCover.length>650000&&quality>.4){quality-=.08;pendingCover=canvas.toDataURL('image/jpeg',quality);}if(pendingCover.length>690000)throw Error('Sampul terlalu besar setelah diproses. Pilih foto lain.');} const r=await api('/api/profile','POST',{gameName:$('pfName').value.trim(),gameUsername:$('pfUsername').value.trim(),bio:$('pfBio').value.trim(),coverPhoto:pendingCover});if(pendingCover&&!r.player?.coverPhoto)throw Error('Server belum mengonfirmasi penyimpanan sampul. Coba lagi.');S.me=Object.assign({},S.me,r.player);coverSource=null;closeSheet();renderDash();toast('Profil dan foto sampul berhasil disimpan.');await openProfile(S.me.id);}catch(err){toast(err.message||'Gagal menyimpan profil.');} },
@@ -824,7 +872,7 @@ const ACT = {
   async top() {
     const r = await fetch(API + '/api/leaderboard').then(x => x.json());
     const ps = (r.players || []).filter(p => p.games > 0).length ? r.players.filter(p => p.games > 0) : (r.players || []);
-    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<button class="leader-row" data-tier="${i+1}" data-act="profile" data-id="${esc(p.id)}"><span class="leader-rank">${i + 1}</span>${avatar(p, 'sm')}<span class="leader-copy"><b>${esc(p.gameName || p.name)}</b><span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span><span style="display:block">${lvTag(p.levelInfo && p.levelInfo.level)}</span>${xpBar(p.levelInfo)}${i===0?'<span class="leader-title">♛ THE KING CHESS</span>':i===1?'<span class="leader-title">♞ THE ROYAL KNIGHT</span>':i===2?'<span class="leader-title">✦ CHESS PRODIGY</span>':''}</span><span class="leader-points">${Number(p.rating)||0}<small style="display:block;font-size:10px;color:#64748b">POINT</small></span></button>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
+    sheet(`<h2>🏆 TOP PERINGKAT</h2>${ps.map((p, i) => `<button class="leader-row" data-tier="${i+1}" data-act="profile" data-id="${esc(p.id)}"><span class="leader-rank">${i + 1}</span>${avatar(p, 'sm')}<span class="leader-copy"><b>${esc(p.gameName || p.name)}</b>${p.isAdmin ? '<span class="customtitle">✓ ADMIN</span> ' : ''}${p.customTitle ? '<span class="customtitle">' + esc(p.customTitle) + '</span>' : ''}<span class="muted">${p.wins} menang · ${p.losses} kalah · ${p.draws} seri</span><span style="display:block">${lvTag(p.levelInfo && p.levelInfo.level)}</span>${xpBar(p.levelInfo)}${i===0?'<span class="leader-title">♛ THE KING CHESS</span>':i===1?'<span class="leader-title">♞ THE ROYAL KNIGHT</span>':i===2?'<span class="leader-title">✦ CHESS PRODIGY</span>':''}</span><span class="leader-points">${Number(p.rating)||0}<small style="display:block;font-size:10px;color:#64748b">POINT</small></span></button>`).join('') || '<div class="empty">Belum ada pemain.</div>'}<button class="btn alt" data-act="close">TUTUP</button>`);
   },
   resume() { if (S.active) { S.game = S.active; S.flip = S.active.black === myId; show('game'); } },
   async back() { if (S.spectator && S.game) { await api('/api/games/' + S.game.id + '/watch','POST',{action:'leave'}).catch(() => {}); S.spectator = false; S.room = null; connect(); } show('dash'); },

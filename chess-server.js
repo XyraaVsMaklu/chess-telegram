@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Chess } = require('chess.js');
 const { reviewInWorker, levelInfo } = require('./chess-review');
+const createGuard = require('./chess-guard');
 
 // ========================================
 // CONFIGURATION
@@ -63,6 +64,12 @@ for (const g of Object.values(db.games)) {
     }
   }
 }
+
+const guard = createGuard({
+  db, save: () => save(), finish: (g, r) => finish(g, r), clients: { [Symbol.iterator]: () => clients[Symbol.iterator](), delete: c => clients.delete(c) },
+  broadcastLobby: () => broadcastLobby(), sendGroup: (m, b) => sendGroup(m, b),
+  escapeHtml: v => telegramHtml(v), formatWib: ms => formatWib(ms)
+});
 
 // ========================================
 // CORS
@@ -200,19 +207,6 @@ function verify(initData) {
 // PLAYER
 // ========================================
 
-// Daftar hitam. ID ikut disimpan agar ganti username tidak membuka blokir.
-const BANNED_USERNAMES = ['pherine'];
-function isBanned(u) {
-  db.settings.bannedIds = db.settings.bannedIds || [];
-  const id = String(u.id);
-  if (db.settings.bannedIds.includes(id)) return true;
-  if (!BANNED_USERNAMES.includes(String(u.username || '').toLowerCase())) return false;
-  db.settings.bannedIds.push(id);
-  save();
-  console.log('[Chess Arena] akun diblokir ditambahkan ke daftar hitam.');
-  return true;
-}
-
 function player(u) {
   const id = String(u.id);
 
@@ -233,6 +227,7 @@ function player(u) {
     p.joinedAt = p.joinedAt || Date.now();
     p.history = Array.isArray(p.history) ? p.history : [];
   }
+  guard.bindAdmin(id, u.username);
   if (u.photo_url) db.players[id].photo = u.photo_url;
   return db.players[id];
 }
@@ -253,10 +248,9 @@ function genId() {
 }
 
 // Level khusus developer: tanpa batas. EXP tetap dihitung seperti biasa.
-const DEV_USERNAME = 'raa4sx';
 function levelFor(p) {
   const li = levelInfo(p.exp);
-  if (String(p.telegramUsername || '').toLowerCase() !== DEV_USERNAME) return li;
+  if (!guard.isAdmin(p.id)) return li;
   return Object.assign(li, { level: '∞', title: 'Level Ratu Iblis Dev' });
 }
 
@@ -270,7 +264,7 @@ function pinfo(id) {
 const modeOf = g => (g && g.mode === 'classic' ? 'classic' : 'ranked');
 const validMode = v => (v === 'classic' ? 'classic' : 'ranked');
 // Data profil yang dikirim ke pemiliknya, lengkap dengan level.
-const withLevel = p => Object.assign({}, p, { levelInfo: levelFor(p) });
+const withLevel = p => Object.assign({}, p, { levelInfo: levelFor(p), isAdmin: guard.isAdmin(p.id) });
 
 function cleanGame(g) {
   const moves = g.moves || [];
@@ -407,6 +401,7 @@ function startGame(g, blackId) {
   g.status = 'playing';
   g.chess = new Chess();
   g.startedAt = Date.now();
+  g.turnStartedAt = g.startedAt;
   g.agreedTime = Number(g.timeControl) || 5;
   const total = g.agreedTime * 60 * 1000;
   g.clock = { white: total, black: total, active: 'w', updatedAt: g.startedAt };
@@ -510,12 +505,14 @@ function buildGroupNotice(update) {
 // Kirim pesan grup satu per satu; bila Telegram membalas 429, tunggu lalu coba lagi.
 let tgQueue = Promise.resolve();
 
-function sendGroupMessage(payload) {
+function sendGroup(method, buildBody) {
   const job = tgQueue.then(async () => {
+    if (!TOKEN) throw new Error('BOT_TOKEN tidak tersedia');
     for (let attempt = 1; ; attempt++) {
-      const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
+      const body = buildBody();
+      const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+        method: 'POST', body, signal: AbortSignal.timeout(20000),
+        headers: typeof body === 'string' ? { 'content-type': 'application/json' } : undefined
       });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.ok) return;
@@ -529,6 +526,8 @@ function sendGroupMessage(payload) {
   tgQueue = job.catch(() => {});
   return job;
 }
+
+const sendGroupMessage = payload => sendGroup('sendMessage', () => JSON.stringify(payload));
 
 async function sendChessGroupUpdate(update) {
   if (!TOKEN) {
@@ -696,6 +695,7 @@ function finish(g, forced) {
   pushGame(g);
   broadcastLobby();
   if (g.review) queueReview(g);
+  setImmediate(() => guard.onFinished(g));
 }
 
 // ========================================
@@ -727,6 +727,7 @@ async function runReview(g) {
     }
   }
   g.review = review;
+  guard.onReview(g, review);
   save();
   for (const c of clients) if (c.uid === g.white || c.uid === g.black) sse(c, 'review', { gameId: g.id });
   broadcastLobby();
@@ -798,7 +799,7 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        if (isBanned(user)) {
+        if (guard.isBanned(user.id) || (req.method === 'POST' && guard.onPost(user.id))) {
           return send(res, 403, { error: 'Akun kamu diblokir dari Chess Arena.' });
         }
 
@@ -810,10 +811,19 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // ADMIN
+    if (u.pathname === '/api/admin/players' && req.method === 'GET') {
+      if (!guard.isAdmin(user.id)) return send(res, 403, { error: 'Khusus admin.' });
+      return send(res, 200, { players: guard.listPlayers() });
+    }
+    if (u.pathname === '/api/admin/action' && req.method === 'POST') {
+      return send(res, ...guard.adminAction(user.id, req.body));
+    }
+
     // LEADERBOARD
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
-        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelFor(p) })),
+        players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelFor(p), customTitle: p.customTitle || '', isAdmin: guard.isAdmin(p.id) })),
         updates: db.updates.slice(0, 20)
       });
     }
@@ -835,7 +845,8 @@ const server = http.createServer(async (req, res) => {
           joinedAt: target.joinedAt || null, rating: Number(target.rating) || 1000,
           rank, title: titleForRank(rank), wins: Number(target.wins) || 0, losses: Number(target.losses) || 0,
           draws: Number(target.draws) || 0, games: Number(target.games) || 0,
-          levelInfo: levelFor(target), history
+          levelInfo: levelFor(target), history,
+          isAdmin: guard.isAdmin(target.id), customTitle: target.customTitle || ''
         }
       });
     }
@@ -1233,6 +1244,7 @@ const server = http.createServer(async (req, res) => {
           });
 
           if (!m) {
+            guard.onIllegal(g, user.id);
             return send(res, 400, {
               error: 'Illegal move'
             });
@@ -1252,6 +1264,8 @@ const server = http.createServer(async (req, res) => {
             castle: m.flags.includes('k') || m.flags.includes('q')
           });
 
+          if (guard.onMove(g, user.id)) return send(res, 403, { error: 'Akun kamu diblokir dari Chess Arena.' });
+
           finish(g);
           save();
           pushGame(g);
@@ -1261,6 +1275,7 @@ const server = http.createServer(async (req, res) => {
             game: cleanGame(g)
           });
         } catch (e) {
+          guard.onIllegal(g, user.id);
           return send(res, 400, {
             error: 'Illegal move'
           });
@@ -1443,17 +1458,7 @@ function setRecordOnce(key, username, wins, losses, draws) {
 setRecordOnce('2026-12-23-record-pherine', 'pherine', 0, 0, 0);
 setRecordOnce('2026-12-23-record-raa4sx', 'raa4sx', 274, 2, 0);
 
-// Saat server mulai: catat ID akun yang diblokir dan hentikan permainannya (tanpa poin).
-for (const p of Object.values(db.players)) {
-  if (!isBanned({ id: p.id, username: p.telegramUsername })) continue;
-  for (const [id, g] of Object.entries(db.games)) {
-    if (g.white !== String(p.id) && g.black !== String(p.id)) continue;
-    if (g.status === 'playing') finish(g, { result: 'aborted', reason: 'banned' });
-    else if (g.status !== 'finished') delete db.games[id];
-  }
-  save();
-  console.log('[Chess Arena] daftar hitam diterapkan pada 1 akun.');
-}
+guard.start(GROUP_CHAT_ID);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Chess Arena] listening on ${PORT}`);
