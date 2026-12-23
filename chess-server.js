@@ -1364,6 +1364,7 @@ const server = http.createServer(async (req, res) => {
       type = 'application/json; charset=utf-8';
     }
 
+    if (file.endsWith('.mp3')) type = 'audio/mpeg';
     if (file.endsWith('.png')) type = 'image/png';
     if (file.endsWith('.svg')) type = 'image/svg+xml';
 

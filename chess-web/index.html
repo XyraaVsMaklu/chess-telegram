@@ -579,6 +579,7 @@ function renderGame() {
     html += `<div class="${cls}" data-sq="${sq}">${fi === 0 ? `<span class="c r">${r}</span>` : ''}${ri === 7 ? `<span class="c f">${f}</span>` : ''}${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}${S.lastAnimation && S.lastAnimation.to === sq ? ' moved' : ''}">${GLYPH[p.toLowerCase()]}\uFE0E</span>` : ''}</div>`;
   }));
   $('board').innerHTML = html;
+  if (window.ChessFX) ChessFX.update(g);
 
   const waiting = g.status === 'waiting';
   $('waitBox').classList.toggle('hidden', !waiting);
@@ -934,5 +935,6 @@ setInterval(() => { if (S.view === 'game' && S.game && S.game.status === 'playin
   if (S.pendingReview) showReview(S.pendingReview);
 })();
 </script>
+<script src="fx.js"></script>
 </body>
 </html>
