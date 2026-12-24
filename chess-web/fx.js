@@ -259,6 +259,9 @@ const el = (tag, cls, html) => { const n = document.createElement(tag); n.classN
 const openLink = u => tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
 
 document.head.appendChild(el('style', '', `
+.leader-rank{color:#17142b!important;text-shadow:none!important}
+.fxlog{background:#0b0806;border:1px solid #7a5a32;border-radius:12px;padding:10px;margin:12px 0;font:12px/1.6 ui-monospace,monospace;color:#8fe3a8}
+.fxlog b{display:block;color:#d9b866}.fxlog div>div{overflow-wrap:anywhere}.fxlog div.list{max-height:150px;overflow:auto}
 .fxe{display:inline-block;background:center/contain no-repeat;animation:fxFloat 1.8s ease-in-out infinite}
 .fxe.img{color:transparent!important;text-shadow:none!important}
 @keyframes fxFloat{50%{transform:translateY(-3px) rotate(7deg) scale(1.1)}}
@@ -290,7 +293,7 @@ function load(ch) {
   }));
   return found.get(ch);
 }
-const SKIP = '.fxe,.sq,.fxg,script,style,textarea,input,select,option,svg';
+const SKIP = '.fxe,.sq,.pc,.taken,.fxg,script,style,textarea,input,select,option,svg';
 function animate(root) {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
   while (w.nextNode()) list.push(w.currentNode);
@@ -365,9 +368,9 @@ const GUIDE = [
   ['🚀 Mulai dalam 5 langkah', '1. Follow channel Info Update.<br>2. Buka Mini App dari bot.<br>3. Pilih mode: peringkat atau latihan.<br>4. Cari lawan, lalu sepakati waktu (5, 10, 15, atau 30 menit).<br>5. Ketuk bidakmu, lalu ketuk kotak tujuan.'],
   ['♟ Gerak bidak', 'Pion maju 1 (boleh 2 dari posisi awal) dan memakan menyerong. Kuda bergerak bentuk L. Gajah diagonal. Benteng lurus. Ratu lurus dan diagonal. Raja 1 kotak.'],
   ['👑 Aturan khusus dan hasil', 'Rokade: raja dan benteng belum pernah bergerak, jalurnya kosong dan aman. En passant: pion memakan pion yang baru maju dua kotak. Promosi: pion di ujung papan berubah jadi bidak lain. Skakmat menang, pat seri.'],
-  ['🏆 Mode permainan', 'Cari Lawan peringkat memengaruhi poin/rating. Latihan klasik tanpa poin, tetapi dapat EXP.'],
+  ['🏆 Mode permainan', 'Point Game: menang +16, seri +5, kalah −16 poin. Clasic Game: tanpa poin, dapat EXP dan penilaian; kalau kalah EXP dipotong 60%.'],
   ['🔗 Lobi, kode, dan tantangan', 'Buat Lobi: menunggu siapa saja. Kode Privat: bagikan ke teman. Gabung Kode: masuk dengan kode teman. Tantang: ajak pemain tertentu.'],
-  ['👁 Fitur lain', 'Tonton pertandingan live dan kirim komentar, lihat peringkat, edit profil, riwayat 7 hari, putar papan, menyerah, dan penilaian setelah permainan.'],
+  ['👁 Fitur lain', 'Tonton live dan komentar, peringkat, edit profil, riwayat 7 hari, putar papan, tawarkan remis, menyerah, dan penilaian setelah permainan.<br>Alat Pemain: win rate, target poin, warna papan, koordinat, getar.<br>Alat saat bermain: salin PGN/FEN dan chat cepat.'],
   ['🧰 Alat bantu baru', 'Tombol bulat di kiri bawah: peta gerak bidak, latihan koordinat, hitung material, dan checklist langkah.']
 ];
 const guide = () => panel('📖 Panduan dan tutorial', GUIDE.map(([t, b], i) => `<details${i ? '' : ' open'}><summary>${t}</summary>${b}</details>`).join(''));
@@ -430,6 +433,30 @@ button(box, '📢 Info Update Game', 'info', () => openLink(CH), '#c23f6d');
 const anchor = $('[data-act="quick"]');
 if (anchor) anchor.parentElement.appendChild(box); else document.body.appendChild(box);
 const fab = el('button', 'fxfab', '🧰'); fab.dataset.tool = 'fab'; fab.setAttribute('aria-label', 'Alat bantu'); fab.onclick = tools; document.body.appendChild(fab);
+
+/* ---- console notifikasi live ---- */
+const log = el('section', 'fxlog', '<b>Notifikasi live</b><div class="list" aria-live="polite">Menunggu kabar terbaru…</div>');
+const before = $('#levelCard'); if (before) before.after(log); else document.body.appendChild(log);
+const seen = new Set();
+let first = true;
+async function feed() {
+  if (!tg || !tg.initData || document.hidden) return;
+  try {
+    const r = await window.fetch((typeof API === 'undefined' ? '' : API) + '/api/feed?initData=' + encodeURIComponent(tg.initData));
+    if (!r.ok) return;
+    const list = $('.list', log);
+    for (const e of (await r.json()).events || []) {
+      if (seen.has(e.id)) continue;
+      if (!seen.size) list.textContent = '';
+      seen.add(e.id);
+      const line = el('div', ''); line.textContent = `[${new Date(e.at).toLocaleTimeString('id-ID')}] ${e.text}`;
+      list.prepend(line);
+      if (!first && typeof toast === 'function') toast(e.text);
+    }
+    first = false;
+  } catch (_) {}
+}
+feed(); setInterval(feed, 6000);
 
 /* ---- layar wajib join ---- */
 function gate(msg) {
