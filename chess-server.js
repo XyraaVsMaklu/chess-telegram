@@ -217,7 +217,7 @@ function player(u) {
   if (!db.players[id]) {
     db.players[id] = {
       id, name, gameName: name, telegramUsername: u.username || '',
-      bio: '', joinedAt: Date.now(), rating: 1000,
+      bio: '', joinedAt: Date.now(), rating: 100,
       wins: 0, losses: 0, draws: 0, games: 0, history: []
     };
   } else {
@@ -822,6 +822,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // LEADERBOARD
+        if (require('./arena-plus')({ u, req, res, db, save, rankedPlayers, levelInfo })) return;
     if (u.pathname === '/api/leaderboard' && req.method === 'GET') {
       return send(res, 200, {
         players: rankedPlayers().slice(0, 50).map((p, index) => ({ id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain', gameUsername: p.gameUsername || '', rating: Number(p.rating) || 1000, wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0, games: Number(p.games) || 0, photo: p.photo || null, rank: index + 1, title: titleForRank(index + 1), levelInfo: levelFor(p), customTitle: p.customTitle || '', isAdmin: guard.isAdmin(p.id) })),
