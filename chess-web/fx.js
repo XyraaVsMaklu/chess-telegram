@@ -248,3 +248,206 @@ html body .btn.danger,html body .btn[data-act=resign]{background:linear-gradient
   const showReview = window.renderReview;
   if (showReview) window.renderReview = function (r, you) { showReview(r, you); window.ChessFX.review(r.review, you); };
 })();
+// ===== TAMBAHAN: emoji bergerak, animasi tombol, panduan, alat bantu, wajib join =====
+(() => {
+'use strict';
+const CH = 'https://t.me/Wolftzyajabro';
+const tg = window.Telegram && window.Telegram.WebApp;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, html) => { const n = document.createElement(tag); n.className = cls; n.innerHTML = html || ''; return n; };
+const openLink = u => tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
+
+document.head.appendChild(el('style', '', `
+.fxe{display:inline-block;background:center/contain no-repeat;animation:fxFloat 1.8s ease-in-out infinite}
+.fxe.img{color:transparent!important;text-shadow:none!important}
+@keyframes fxFloat{50%{transform:translateY(-3px) rotate(7deg) scale(1.1)}}
+.sq.sel{animation:fxLift .8s ease-in-out infinite}
+@keyframes fxLift{50%{font-size:115%;filter:brightness(1.12)}}
+#sheetBody>*{animation:fxIn .3s ease-out both}
+@keyframes fxIn{from{opacity:0;transform:translateY(12px)}}
+.fxdot{position:fixed;z-index:10001;pointer-events:none;width:8px;height:8px}
+.fxov{position:fixed;inset:0;z-index:10000;background:#140f0c;color:#f3e7cf;overflow:auto;padding:20px 16px 40px;animation:fxIn .3s ease-out}
+.fxov h2{margin:4px 0 14px;color:#d9b96f}
+.fxov details,.fxbox{border:1px solid #7a5c34;border-radius:12px;padding:12px;margin:8px 0;line-height:1.5}
+.fxov summary{font-weight:700}
+.fxb{display:block;width:100%;margin:8px 0;padding:13px;border:0;border-radius:12px;font:700 15px system-ui;color:#fff;background:#2f6fd6}
+.fxg{display:grid;grid-template-columns:repeat(8,1fr);max-width:360px;margin:10px auto}
+.fxg button{aspect-ratio:1;border:0;padding:0;font-size:26px;color:#111;background:#f7f3e8}
+.fxg button.d{background:#46b8ff}.fxg button.go{box-shadow:inset 0 0 0 5px #23c55e}
+.fxfab{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:900;width:52px;height:52px;border-radius:50%;border:2px solid #d9b96f;background:#2a1d15;font-size:24px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+`));
+
+/* ---- emoji bergerak (Noto Animated Emoji; kalau tidak ada, tetap bergerak via CSS) ---- */
+const RE = /(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)/gu;
+const found = new Map();
+function load(ch) {
+  if (!found.has(ch)) found.set(ch, new Promise(ok => {
+    const code = [...ch].map(c => c.codePointAt(0).toString(16)).join('_');
+    const url = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`;
+    const i = new Image(); i.onload = () => ok(url); i.onerror = () => ok(null); i.src = url;
+  }));
+  return found.get(ch);
+}
+const SKIP = '.fxe,.sq,.fxg,script,style,textarea,input,select,option,svg';
+function animate(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+  while (w.nextNode()) list.push(w.currentNode);
+  for (const t of list) {
+    if (!t.parentElement || t.parentElement.closest(SKIP)) continue;
+    const parts = t.nodeValue.split(RE);
+    if (parts.length < 2) continue;
+    t.replaceWith(...parts.map((p, i) => {
+      if (!(i % 2)) return p;
+      const s = el('span', 'fxe'); s.textContent = p;
+      if (!calm) load(p).then(u => { if (u) { s.style.backgroundImage = `url(${u})`; s.classList.add('img'); } });
+      return s;
+    }));
+  }
+}
+animate(document.body);
+new MutationObserver(ms => ms.forEach(m => {
+  if (m.type === 'characterData') return m.target.parentElement && animate(m.target.parentElement);
+  m.addedNodes.forEach(n => { const p = n.nodeType === 1 ? n : n.parentElement; if (p && p.isConnected) animate(p); });
+})).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+/* ---- tiap tombol punya animasi sendiri ---- */
+const MOVES = [
+  [{ scale: .88 }, { scale: 1.08 }, { scale: 1 }],
+  [{ rotate: '-4deg' }, { rotate: '4deg' }, { rotate: '0deg' }],
+  [{ translate: '-9px' }, { translate: '9px' }, { translate: '0' }],
+  [{ translate: '0 7px' }, { translate: '0 -8px' }, { translate: '0' }],
+  [{ transform: 'rotateX(0)' }, { transform: 'rotateX(360deg)' }],
+  [{ transform: 'rotateY(0)' }, { transform: 'rotateY(360deg)' }],
+  [{ scale: '1.15 .75' }, { scale: '.9 1.15' }, { scale: '1' }],
+  [{ filter: 'brightness(2)' }, { filter: 'hue-rotate(180deg)' }, { filter: 'none' }],
+  [{ transform: 'skewX(0)' }, { transform: 'skewX(-14deg)' }, { transform: 'skewX(8deg)' }, { transform: 'skewX(0)' }],
+  [{ boxShadow: '0 0 0 0 #ffd426' }, { boxShadow: '0 0 0 16px transparent' }],
+  [{ opacity: .3, scale: 1.12 }, { opacity: 1, scale: 1 }]
+];
+const COLORS = ['#ffd426', '#ff536b', '#46b8ff', '#23c55e', '#b07cff', '#ff9d42', '#fff'];
+const SHAPES = ['50%', '0', '50% 0', '2px 50%', '0 50% 50%'];
+const ids = new Map();
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button,[data-act],a,summary,[data-sq]');
+  if (!b || calm) return;
+  const sq = b.dataset.sq;
+  const key = sq ? 'sq' : (b.dataset.act || '') + (b.dataset.minutes || '') + (b.dataset.tool || '') + (b.dataset.rtab || '') + (b.dataset.profileTab || '') || b.textContent.trim().slice(0, 24);
+  if (!ids.has(key)) ids.set(key, ids.size);
+  const n = ids.get(key);
+  if (!sq) b.animate(MOVES[n % MOVES.length], { duration: 420, easing: 'ease-out' });
+  const count = sq ? 5 : 6 + n % 7;
+  for (let i = 0; i < count; i++) {
+    const d = el('i', 'fxdot'), a = i / count * 6.283 + n, r = 30 + (n % 5) * 9;
+    d.style.cssText = `left:${e.clientX - 4}px;top:${e.clientY - 4}px;background:${COLORS[n % COLORS.length]};border-radius:${SHAPES[n % SHAPES.length]}`;
+    document.body.appendChild(d);
+    d.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(${n * 40}deg) scale(.2)`, opacity: 0 }], { duration: 500, easing: 'ease-out' }).onfinish = () => d.remove();
+  }
+  try { tg.HapticFeedback.impactOccurred(['light', 'medium', 'soft', 'rigid'][n % 4]); } catch (_) {}
+}, true);
+
+/* ---- layar panel ---- */
+let timer;
+function panel(title, html) {
+  close();
+  const o = el('div', 'fxov', `<h2>${title}</h2><div class="fxbody">${html}</div><button class="fxb" data-tool="close">Tutup</button>`);
+  o.id = 'fxov';
+  $('[data-tool=close]', o).onclick = close;
+  document.body.appendChild(o);
+  return $('.fxbody', o);
+}
+function close() { clearInterval(timer); const o = $('#fxov'); if (o) o.remove(); }
+const button = (parent, text, tool, fn, color) => { const b = el('button', 'fxb', text); b.dataset.tool = tool; if (color) b.style.background = color; b.onclick = fn; parent.appendChild(b); return b; };
+
+/* ---- panduan & tutorial ---- */
+const GUIDE = [
+  ['🚀 Mulai dalam 5 langkah', '1. Follow channel Info Update.<br>2. Buka Mini App dari bot.<br>3. Pilih mode: peringkat atau latihan.<br>4. Cari lawan, lalu sepakati waktu (5, 10, 15, atau 30 menit).<br>5. Ketuk bidakmu, lalu ketuk kotak tujuan.'],
+  ['♟ Gerak bidak', 'Pion maju 1 (boleh 2 dari posisi awal) dan memakan menyerong. Kuda bergerak bentuk L. Gajah diagonal. Benteng lurus. Ratu lurus dan diagonal. Raja 1 kotak.'],
+  ['👑 Aturan khusus dan hasil', 'Rokade: raja dan benteng belum pernah bergerak, jalurnya kosong dan aman. En passant: pion memakan pion yang baru maju dua kotak. Promosi: pion di ujung papan berubah jadi bidak lain. Skakmat menang, pat seri.'],
+  ['🏆 Mode permainan', 'Cari Lawan peringkat memengaruhi poin/rating. Latihan klasik tanpa poin, tetapi dapat EXP.'],
+  ['🔗 Lobi, kode, dan tantangan', 'Buat Lobi: menunggu siapa saja. Kode Privat: bagikan ke teman. Gabung Kode: masuk dengan kode teman. Tantang: ajak pemain tertentu.'],
+  ['👁 Fitur lain', 'Tonton pertandingan live dan kirim komentar, lihat peringkat, edit profil, riwayat 7 hari, putar papan, menyerah, dan penilaian setelah permainan.'],
+  ['🧰 Alat bantu baru', 'Tombol bulat di kiri bawah: peta gerak bidak, latihan koordinat, hitung material, dan checklist langkah.']
+];
+const guide = () => panel('📖 Panduan dan tutorial', GUIDE.map(([t, b], i) => `<details${i ? '' : ' open'}><summary>${t}</summary>${b}</details>`).join(''));
+
+/* ---- alat bantu ---- */
+function board(parent, mark) {
+  const g = el('div', 'fxg');
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const c = el('button', (x + y) % 2 ? 'd' : ''); c.dataset.x = x; c.dataset.y = y; c.dataset.tool = 'kotak'; g.appendChild(c);
+  }
+  parent.appendChild(g); g.onclick = e => { const c = e.target.closest('button'); if (c) mark(c, g); };
+  return g;
+}
+function moves() {
+  const P = {
+    '♞': (a, b) => a * b === 2, '♝': (a, b) => a === b, '♜': (a, b) => !a || !b,
+    '♛': (a, b) => a === b || !a || !b, '♚': (a, b) => Math.max(a, b) === 1
+  };
+  const body = panel('Peta gerak bidak', '<p>Pilih bidak, lalu ketuk kotak.</p>'); let piece = '♞';
+  const row = el('div', 'fxg'); body.appendChild(row);
+  Object.keys(P).forEach(k => { const b = el('button', ''); b.textContent = k + '\uFE0E'; b.dataset.tool = 'bidak' + k; b.onclick = () => piece = k; row.appendChild(b); });
+  board(body, (c, g) => [...g.children].forEach(s => {
+    const a = Math.abs(s.dataset.x - c.dataset.x), b = Math.abs(s.dataset.y - c.dataset.y);
+    s.textContent = s === c ? piece + '\uFE0E' : '';
+    s.classList.toggle('go', s !== c && P[piece](a, b));
+  }));
+}
+function coords() {
+  const body = panel('Latihan koordinat', '<div class="fxbox" id="fxq">Tekan Mulai. Waktu 30 detik.</div>');
+  let goal = '', score = 0, left = 0;
+  const next = () => { goal = 'abcdefgh'[Math.random() * 8 | 0] + (1 + (Math.random() * 8 | 0)); };
+  const show = () => $('#fxq', body).textContent = left > 0 ? `Ketuk ${goal}. Skor ${score}, sisa ${left} dtk` : `Selesai. Skor kamu ${score}`;
+  board(body, c => {
+    if (left <= 0) return;
+    if ('abcdefgh'[c.dataset.x] + (8 - c.dataset.y) === goal) { score++; next(); } else score--;
+    show();
+  });
+  button(body, 'Mulai', 'mulai', () => { clearInterval(timer); score = 0; left = 30; next(); show(); timer = setInterval(() => { left--; show(); if (left <= 0) clearInterval(timer); }, 1000); });
+}
+function material() {
+  let fen = ''; try { fen = S.game.fen.split(' ')[0]; } catch (_) {}
+  const v = { p: 1, n: 3, b: 3, r: 5, q: 9 }; let w = 0, b = 0;
+  for (const c of fen) { const n = v[c.toLowerCase()]; if (n) c === c.toLowerCase() ? b += n : w += n; }
+  panel('Hitung material', `<div class="fxbox">${fen ? `Putih ${w} poin, Hitam ${b} poin.<br>${w === b ? 'Seimbang.' : (w > b ? 'Putih' : 'Hitam') + ' unggul ' + Math.abs(w - b) + '.'}` : 'Buka pertandingan dulu, lalu buka alat ini.'}</div>`);
+}
+const checklist = () => panel('Checklist sebelum melangkah', ['Apakah rajaku sedang atau akan terancam?', 'Apa maksud langkah terakhir lawan?', 'Adakah skak, makan, atau ancaman untukku?', 'Setelah melangkah, adakah bidakku yang tak terjaga?'].map(t => `<label class="fxbox" style="display:block"><input type="checkbox"> ${t}</label>`).join(''));
+function tools() {
+  const body = panel('🧰 Alat bantu', '');
+  button(body, 'Peta gerak bidak', 'gerak', moves);
+  button(body, 'Latihan koordinat', 'koordinat', coords, '#7a45c4');
+  button(body, 'Hitung material', 'material', material, '#2f8a62');
+  button(body, 'Checklist langkah', 'checklist', checklist, '#b4761f');
+  button(body, '📖 Panduan', 'panduan', guide, '#56657e');
+}
+
+/* ---- tombol di dashboard dan permainan ---- */
+const box = el('div', '');
+button(box, '📖 Panduan dan tutorial', 'panduan', guide, '#56657e');
+button(box, '📢 Info Update Game', 'info', () => openLink(CH), '#c23f6d');
+const anchor = $('[data-act="quick"]');
+if (anchor) anchor.parentElement.appendChild(box); else document.body.appendChild(box);
+const fab = el('button', 'fxfab', '🧰'); fab.dataset.tool = 'fab'; fab.setAttribute('aria-label', 'Alat bantu'); fab.onclick = tools; document.body.appendChild(fab);
+
+/* ---- layar wajib join ---- */
+function gate(msg) {
+  if ($('#fxgate')) return;
+  const o = el('div', 'fxov', '<h2>📢 Follow channel dulu</h2><div class="fxbox" role="alert"></div>');
+  o.id = 'fxgate'; o.style.zIndex = 10000;
+  $('.fxbox', o).textContent = msg;
+  button(o, 'Buka channel', 'join', () => openLink(CH));
+  button(o, 'Sudah follow, coba lagi', 'retry', () => location.reload(), '#2f8a62');
+  document.body.appendChild(o);
+}
+const realFetch = window.fetch.bind(window);
+window.fetch = async (...a) => {
+  const r = await realFetch(...a);
+  if (r.status === 403) r.clone().json().then(d => d.code === 'NOT_JOINED' && gate(d.error)).catch(() => {});
+  return r;
+};
+let base = ''; try { base = API || ''; } catch (_) {}
+if (tg && tg.initData) window.fetch(base + '/api/config?initData=' + encodeURIComponent(tg.initData)).catch(() => {});
+try { if (!localStorage.getItem('fxGuide')) { localStorage.setItem('fxGuide', '1'); guide(); } } catch (_) {}
+})();
