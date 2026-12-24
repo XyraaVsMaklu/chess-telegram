@@ -265,6 +265,7 @@ body>main>.head{background:linear-gradient(105deg,#cab674,#c89b6f 45%,#cf8099)!i
 #typeNote{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:104px;right:10px;z-index:60;background:rgba(23,23,23,.5);color:#fff;font-size:12px;font-weight:700;padding:8px 12px;border-radius:12px;pointer-events:none;backdrop-filter:blur(3px)}
 .typing{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px}.dots{display:inline-flex;gap:4px;background:#eee;color:#171717;padding:9px 11px;border-radius:14px}.dots i{width:6px;height:6px;border-radius:50%;background:#555;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes dot{40%{transform:translateY(-4px)}}
 .profiletop .info h2{margin-bottom:34px}#adminSearch,#adminReason,#adminTitleText{letter-spacing:normal!important;text-transform:none!important;font-size:15px!important;text-align:left!important}.admin-card{border:3px solid #171717;padding:10px;margin:10px 0;background:#fff;color:#111}.admin-card small{display:block;margin:2px 0}.admin-card .row{flex-wrap:wrap;gap:6px;margin-top:8px}.customtitle{display:inline-block;margin-top:4px;padding:3px 8px;border:2px solid #171717;background:#cfc280;color:#111;font-size:10px;font-weight:900}
+.promo{position:fixed;inset:0;z-index:180;display:grid;place-items:center;background:#000a;padding:16px}.promo-body{width:100%;max-width:360px;background:#fff;color:#111;border:3px solid #171717;box-shadow:6px 6px 0 #171717;padding:14px;text-align:center}.promo-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.promo-grid button{border:3px solid #171717;background:#8b7dc4;padding:8px 0;color:#111}.promo-grid button:active{background:#c1ad5c}.promo-grid small{color:#fff}.promo-grid .pc{display:block;font-size:44px;line-height:1.1}.promo-grid small{font-size:10px;font-weight:900}.promo-cancel{border:2px solid #171717;background:#fff;color:#111;padding:8px 18px;font-weight:900}
 </style>
 </head>
 <body>
@@ -580,6 +581,7 @@ function renderGame() {
   }));
   $('board').innerHTML = html;
   if (window.ChessFX) ChessFX.update(g);
+  if (promoOpen && g.status !== 'playing') promoOpen(null);
 
   const waiting = g.status === 'waiting';
   $('waitBox').classList.toggle('hidden', !waiting);
@@ -743,6 +745,26 @@ function renderReview(r, you) {
   api('/api/games/' + r.gameId + '/seen', 'POST').catch(() => {});
 }
 
+/* ---------- pilihan promosi ---------- */
+let promoOpen = null;
+function askPromotion(color) {
+  return new Promise(resolve => {
+    const box = document.createElement('div');
+    box.className = 'promo';
+    const names = { q: 'MENTERI', r: 'BENTENG', b: 'GAJAH', n: 'KUDA' };
+    box.innerHTML = '<div class="promo-body"><b>♟ PROMOSI PION</b><div class="promo-grid">'
+      + Object.keys(names).map(k => '<button type="button" data-promo="' + k + '"><span class="pc ' + color + '">' + GLYPH[k] + '\uFE0E</span><small>' + names[k] + '</small></button>').join('')
+      + '</div><button type="button" class="promo-cancel">BATAL</button></div>';
+    promoOpen = piece => { promoOpen = null; box.remove(); resolve(piece); };
+    box.addEventListener('click', e => {
+      const pick = e.target.closest('[data-promo]');
+      if (pick) promoOpen(pick.dataset.promo);
+      else if (e.target === box || e.target.closest('.promo-cancel')) promoOpen(null);
+    });
+    document.body.appendChild(box);
+  });
+}
+
 /* ---------- interaksi papan ---------- */
 $('board').addEventListener('click', async e => {
   const el = e.target.closest('[data-sq]'); if (!el) return;
@@ -754,8 +776,15 @@ $('board').addEventListener('click', async e => {
   const mine = p && ((my === 'w') === (p === p.toUpperCase()));
   if (S.sel && S.sel !== sq && (S.legalMap[S.sel] || []).includes(sq)) {
     const from = S.sel; S.sel = null;
+    let promotion = 'q';
+    if ((pcs[from] === 'P' && sq[1] === '8') || (pcs[from] === 'p' && sq[1] === '1')) {
+      renderGame();
+      promotion = await askPromotion(my);
+      // Batal, atau pertandingan sudah berubah selagi memilih.
+      if (!promotion || !S.game || S.game.id !== g.id || S.game.status !== 'playing' || S.game.turn !== my) return renderGame();
+    }
     try {
-      const r = await api('/api/games/' + g.id + '/move', 'POST', { from, to: sq, promotion: 'q' });
+      const r = await api('/api/games/' + g.id + '/move', 'POST', { from, to: sq, promotion });
       onGame(r.game);
     } catch (err) { toast(err.message); }
     renderGame();
