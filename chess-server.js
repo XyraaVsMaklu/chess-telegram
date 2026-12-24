@@ -291,6 +291,7 @@ function cleanGame(g) {
     createdAt: g.createdAt,
     timeControl: g.timeControl || null,
     timeProposal: g.timeProposal || null,
+    drawOffer: g.drawOffer || null,
     comments: Array.isArray(g.comments) ? g.comments.slice(-100) : [],
     clock: g.clock ? {
       white: Math.max(0, g.clock.white - (g.status === 'playing' && g.clock.active === 'w' ? Date.now() - g.clock.updatedAt : 0)),
@@ -1170,7 +1171,7 @@ const server = http.createServer(async (req, res) => {
 
     // GAME ROUTES
     const gm = u.pathname.match(
-      /^\/api\/games\/([^/]+)(?:\/(move|analyze|review|seen|legal|resign))?$/
+      /^\/api\/games\/([^/]+)(?:\/(move|analyze|review|seen|legal|resign|draw))?$/
     );
 
     if (gm) {
@@ -1254,6 +1255,8 @@ const server = http.createServer(async (req, res) => {
             g.clock.active = g.chess.turn();
             g.clock.updatedAt = Date.now();
           }
+          // Melangkah = menolak tawaran remis lawan.
+          if (g.drawOffer && g.drawOffer !== String(user.id)) delete g.drawOffer;
           g.moves.push({
             from: m.from,
             to: m.to,
@@ -1299,6 +1302,23 @@ const server = http.createServer(async (req, res) => {
             : { result: me === 'white' ? 'black' : 'white', reason: 'resign' }
         );
 
+        return send(res, 200, { game: cleanGame(g) });
+      }
+
+      // TAWARAN REMIS (minimal 20 langkah agar tidak dipakai farming poin)
+      if (gm[2] === 'draw' && req.method === 'POST') {
+        if (g.status !== 'playing') return send(res, 409, { error: 'Pertandingan tidak aktif.' });
+        if (tickClock(g)) return send(res, 409, { error: 'Waktu pertandingan telah habis.' });
+        if (g.moves.length < 20) return send(res, 409, { error: 'Remis baru bisa ditawarkan setelah 10 langkah tiap pemain.' });
+        const uid = String(user.id);
+        if (g.drawOffer && g.drawOffer !== uid) {
+          delete g.drawOffer;
+          finish(g, { result: 'draw', reason: 'agreement' });
+        } else {
+          g.drawOffer = uid;
+          save();
+          pushGame(g);
+        }
         return send(res, 200, { game: cleanGame(g) });
       }
 
