@@ -1,0 +1,64 @@
+// Start 100 point, leaderboard Top 100, dan notifikasi live.
+let timerDibuat = false;
+
+function pindai(db, save) {
+  let ubah = false;
+  const pertama = !db.plusKnown;
+  if (pertama) { db.plusKnown = {}; db.plusGames = {}; db.plusFeed = []; }
+  const tambah = e => { db.plusFeed.push(e); db.plusFeed = db.plusFeed.slice(-40); };
+
+  for (const p of Object.values(db.players || {})) {
+    // Sekali saja: semua yang pointnya tepat 1000 jadi 100.
+    // Setelah itu: hanya pemain yang belum pernah main (user baru / hasil reset admin).
+    if (Number(p.rating) === 1000 && (pertama || !Number(p.games))) { p.rating = 100; ubah = true; }
+    if (!db.plusKnown[p.id]) {
+      db.plusKnown[p.id] = 1; ubah = true;
+      if (!pertama) tambah({ id: 'u' + p.id, at: Date.now(), text: `User baru bergabung: ${p.gameName || p.name}` });
+    }
+  }
+
+  for (const g of Object.values(db.games || {})) {
+    if (g.status !== 'finished' || (g.result !== 'white' && g.result !== 'black')) continue;
+    const key = `${g.id}-${g.finishedAt}`;
+    if (db.plusGames[key]) continue;
+    db.plusGames[key] = 1; ubah = true;
+    if (pertama) continue; // jangan putar ulang pertandingan lama
+    const w = db.players[g.result === 'white' ? g.white : g.black];
+    const l = db.players[g.result === 'white' ? g.black : g.white];
+    if (!w || !l) continue;
+    const up = (db.updates || []).find(x => x.gameId === g.id);
+    const hadiah = g.mode === 'classic' ? 'Clasic Game, tanpa point (dapat EXP)' : `+${up ? up.players.winner.delta : 16} point`;
+    tambah({ id: 'g' + key, at: g.finishedAt, text: `${w.gameName || w.name} menang melawan ${l.gameName || l.name}: ${hadiah}` });
+  }
+  if (ubah) save();
+}
+
+const kirim = (res, obj) => {
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(obj));
+};
+
+// true = request sudah dijawab
+module.exports = function arenaPlus({ u, req, res, db, save, rankedPlayers, levelInfo }) {
+  pindai(db, save);
+  if (!timerDibuat) { timerDibuat = true; setInterval(() => pindai(db, save), 3000).unref(); }
+  if (req.method !== 'GET') return false;
+
+  if (u.pathname === '/api/feed') {
+    kirim(res, { events: db.plusFeed });
+    return true;
+  }
+  if (u.pathname === '/api/leaderboard') {
+    const players = rankedPlayers().slice(0, 100).map((p, i) => ({
+      id: String(p.id), name: p.gameName || p.name || 'Pemain', gameName: p.gameName || p.name || 'Pemain',
+      gameUsername: p.gameUsername || '', rating: Number(p.rating) || 100,
+      wins: Number(p.wins) || 0, losses: Number(p.losses) || 0, draws: Number(p.draws) || 0,
+      games: Number(p.games) || 1, // minimal 1 supaya tidak disaring oleh tampilan
+      photo: p.photo || null, rank: i + 1, levelInfo: levelInfo(p.exp),
+      isAdmin: !!p.isAdmin, customTitle: p.customTitle || p.title || ''
+    }));
+    kirim(res, { players, updates: (db.updates || []).slice(0, 20) });
+    return true;
+  }
+  return false;
+};
