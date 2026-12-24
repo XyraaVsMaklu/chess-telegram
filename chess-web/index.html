@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#f7f3e8">
+<meta name="theme-color" content="#140d0a">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>XREBELIOUNZ Chess Arena</title>
 <style>
@@ -266,6 +266,46 @@ body>main>.head{background:linear-gradient(105deg,#cab674,#c89b6f 45%,#cf8099)!i
 .typing{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px}.dots{display:inline-flex;gap:4px;background:#eee;color:#171717;padding:9px 11px;border-radius:14px}.dots i{width:6px;height:6px;border-radius:50%;background:#555;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes dot{40%{transform:translateY(-4px)}}
 .profiletop .info h2{margin-bottom:34px}#adminSearch,#adminReason,#adminTitleText{letter-spacing:normal!important;text-transform:none!important;font-size:15px!important;text-align:left!important}.admin-card{border:3px solid #171717;padding:10px;margin:10px 0;background:#fff;color:#111}.admin-card small{display:block;margin:2px 0}.admin-card .row{flex-wrap:wrap;gap:6px;margin-top:8px}.customtitle{display:inline-block;margin-top:4px;padding:3px 8px;border:2px solid #171717;background:#cfc280;color:#111;font-size:10px;font-weight:900}
 .promo{position:fixed;inset:0;z-index:180;display:grid;place-items:center;background:#000a;padding:16px}.promo-body{width:100%;max-width:360px;background:#fff;color:#111;border:3px solid #171717;box-shadow:6px 6px 0 #171717;padding:14px;text-align:center}.promo-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.promo-grid button{border:3px solid #171717;background:#8b7dc4;padding:8px 0;color:#111}.promo-grid button:active{background:#c1ad5c}.promo-grid small{color:#fff}.promo-grid .pc{display:block;font-size:44px;line-height:1.1}.promo-grid small{font-size:10px;font-weight:900}.promo-cancel{border:2px solid #171717;background:#fff;color:#111;padding:8px 18px;font-weight:900}
+
+/* ===== Tema Royal Wood ===== */
+:root{--rw-bg:#140d0a;--rw-panel:#2a1a13;--rw-panel2:#1f130e;--rw-edge:#7a5a32;--rw-gold:#d9b866;--rw-ink:#f4e8d0;--rw-dim:#b9a58a;--sq-l:#ead9bd;--sq-d:#8c5a3a;--serif:Georgia,'Times New Roman',serif}
+html,body{background:var(--rw-bg)!important;color:var(--rw-ink)!important}
+body{background:repeating-radial-gradient(circle at 0 0,transparent 0 17px,#d9b86609 18px 19px) ,#140d0a!important}
+.muted,.empty,.xptext,.profilehint,.head .muted,#game .pbar .muted,.historymain small,.profilebar small,.move span.n,.clock span{color:var(--rw-dim)!important}
+.brand,h2,.arena-welcome b,.clock b,.stat-card strong,.profiletop .info h2{font-family:var(--serif);color:var(--rw-ink)!important;text-shadow:none!important}
+body>main>.head,.card,.levelcard,.profilebar,.arena-welcome,.creator-card,#game .pbar,.social,#sheet .body,.promo-body,.admin-card,.item,.liveitem,.leader-row,.profilemetric,.rbox,.mtable,.ctable,.banner,.exppop{background:linear-gradient(160deg,var(--rw-panel),var(--rw-panel2))!important;color:var(--rw-ink)!important;border:1px solid var(--rw-edge)!important;border-radius:12px!important;box-shadow:inset 0 0 0 3px #140d0a,inset 0 0 0 4px #7a5a3255,0 4px 10px #0007!important}
+.card h2,#dash .card:nth-of-type(n) h2,.social h2,.mtable th,.ctable th{background:none!important;color:var(--rw-gold)!important;border-bottom:1px solid var(--rw-edge)!important}
+.mtable td,.mtable tr:nth-child(even) td,.ctable td{background:transparent!important;color:var(--rw-ink)!important;border-color:#7a5a3255!important}
+.ctable td.win{background:#3d5a3d!important}
+.btn,.profiletab,.rtabs button{background:linear-gradient(160deg,#3a251a,#241610)!important;color:var(--rw-ink)!important;border:1px solid var(--rw-edge)!important;border-radius:9px!important;box-shadow:0 3px 0 #000a!important;text-shadow:none!important}
+.btn[data-act=quick],.btn[data-act=quickTime],.btn[data-act=saveProfile],.profiletab.active,.rtabs button.active{background:linear-gradient(180deg,#e7ca7c,#a98440)!important;color:#24170b!important}
+.btn[data-act=practice],.btn[data-act=watch],.btn[data-act=join]{background:linear-gradient(180deg,#2b4563,#1b2b40)!important;color:#fff!important}
+.btn[data-act=lobby]{background:linear-gradient(180deg,#4f7a6c,#33524a)!important}
+.btn[data-act=invite]{background:linear-gradient(180deg,#5d5276,#3d3552)!important}
+.btn.danger,.btn[data-act=resign]{background:linear-gradient(180deg,#a5452f,#70291c)!important;color:#fff!important}
+.pill,.chip,.lv,.modetag,.modetag.classic,.tag,.customtitle,.leader-title{background:#2a1a10!important;color:var(--rw-gold)!important;border:1px solid var(--rw-edge)!important;box-shadow:none!important}
+.stat-card{border-radius:12px!important;border:3px solid #140d0a!important;outline:1px solid var(--rw-edge);box-shadow:0 4px 10px #0007!important}
+.stat-card .label,.stat-card strong{color:#fff!important}
+.av,.profilebar .av{background:linear-gradient(145deg,#ecd08a,#a9713f)!important;color:#24170b!important;border:2px solid var(--rw-gold)!important}
+.xp{background:#140d0a!important;border:1px solid var(--rw-edge)!important}.xp i{background:linear-gradient(90deg,#7b3d20,#f0d588)!important}
+input,textarea,#sheet input,.commentform input,.profileform input,.profileform textarea{background:#140d0a!important;color:var(--rw-ink)!important;border:1px solid var(--rw-edge)!important;border-radius:9px!important}
+.leader-points,.leader-points small,.status,.code,.moves{color:var(--rw-gold)!important;text-shadow:none!important}
+.leader-row[data-tier="1"]{background:linear-gradient(120deg,#6d5421,#3b2b12)!important}.leader-row[data-tier="2"]{background:linear-gradient(120deg,#4a4b52,#26272c)!important}.leader-row[data-tier="3"]{background:linear-gradient(120deg,#6b3f28,#341f15)!important}
+.profilehero{background:repeating-radial-gradient(circle at 50% 50%,#ffffff14 0 1px,transparent 2px 14px),linear-gradient(150deg,#3b1d12,#a4582f 55%,#3b1d12)!important;border-bottom:1px solid var(--rw-gold)!important}
+#game .status{background:linear-gradient(180deg,#e7ca7c,#a98440)!important;color:#24170b!important;border:1px solid #f0d588;border-radius:9px}
+#game .clock,#game .clock#blackClock{background:linear-gradient(180deg,#3a251a,#241610)!important;border:1px solid var(--rw-edge)!important;border-radius:10px!important}
+#game .clock#blackClock{background:linear-gradient(180deg,#2c2945,#1a1829)!important}
+#game .clock.active,#game .clock#blackClock.active{box-shadow:0 0 0 2px #6fc2b4!important}
+#game .clock#blackClock.active b,#game .clock#blackClock.active span{color:var(--rw-ink)!important}
+#game .clock.active,#game .clock#blackClock.active{background:linear-gradient(180deg,#6b4a22,#3d2a14)!important}
+#game .clock.active b,#game .clock.active span{color:#fff!important}
+.btn[data-act=close]{background:linear-gradient(160deg,#3a251a,#241610)!important}
+#ctrl{display:grid;grid-template-columns:1fr 1fr;padding-right:0}
+.board{border:5px solid #3a251a!important;border-radius:4px!important;box-shadow:0 0 0 1px var(--rw-gold),0 8px 18px #0009!important}
+.sq.l{background:var(--sq-l)}.sq.d{background:var(--sq-d)}.sq.chk.l{--b:var(--sq-l)}.sq.chk.d{--b:var(--sq-d)}
+.board.nocoord .c{display:none}
+.taken{display:block;font-size:15px;line-height:1.1;letter-spacing:-1px;color:var(--rw-gold)}
+.toolgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
 </head>
 <body>
@@ -305,7 +345,10 @@ body>main>.head{background:linear-gradient(105deg,#cab674,#c89b6f 45%,#cf8099)!i
 <button class="btn alt" data-act="joincode">GABUNG KODE</button>
 <button class="btn alt" data-act="challenge">⚔️ TANTANG</button>
 </div>
+<div class="row">
 <button class="btn alt" data-act="top">🏆 PERINGKAT</button>
+<button class="btn alt" data-act="tools">🧰 ALAT PEMAIN</button>
+</div>
 </section>
 
 <section class="card">
@@ -371,12 +414,52 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { game: null, active: null, lobby: null, sel: null, flip: false, view: 'splash', cfg: {}, me: null, clockAt: Date.now(), spectator: false, room: null, challengeUsername: '', lastAnimation: null };
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', timeout: 'Waktu habis', timeout_draw: 'Waktu habis · seri karena lawan tidak dapat melakukan skakmat', stalemate: 'Stalemate', draw: 'Remis', aborted: 'Dibatalkan' };
+const REASON = { checkmate: 'Skakmat', resign: 'Menyerah', timeout: 'Waktu habis', timeout_draw: 'Waktu habis · seri karena lawan tidak dapat melakukan skakmat', stalemate: 'Stalemate', draw: 'Remis', agreement: 'Sepakat remis', aborted: 'Dibatalkan' };
+
+/* ---------- preferensi & alat ---------- */
+const BOARDS = { kayu: ['#ead9bd', '#8c5a3a'], zamrud: ['#eeeed2', '#5f8a4e'], samudra: ['#e3e9ef', '#557da3'], ungu: ['#f1ecf7', '#8067a8'] };
+const prefs = { board: 'kayu', coords: true, vibrate: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('chessPrefs') || '{}')); } catch (e) {}
+function applyPrefs() {
+  const c = BOARDS[prefs.board] || BOARDS.kayu;
+  document.documentElement.style.setProperty('--sq-l', c[0]);
+  document.documentElement.style.setProperty('--sq-d', c[1]);
+  try { localStorage.setItem('chessPrefs', JSON.stringify(prefs)); } catch (e) {}
+}
+applyPrefs();
+function takenBy(color, g) {
+  const start = { p: 8, n: 2, b: 2, r: 2, q: 1 }, val = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const left = { w: {}, b: {} }, score = { w: 0, b: 0 };
+  g.fen.split(' ')[0].replace(/[pnbrq]/gi, ch => { const s = ch === ch.toUpperCase() ? 'w' : 'b', k = ch.toLowerCase(); left[s][k] = (left[s][k] || 0) + 1; score[s] += val[k]; });
+  const foe = color === 'w' ? 'b' : 'w';
+  let out = '';
+  for (const k in start) out += (GLYPH[k] + '\uFE0E').repeat(Math.max(0, start[k] - (left[foe][k] || 0)));
+  const diff = score[color] - score[foe];
+  return out || diff > 0 ? '<span class="taken">' + out + (diff > 0 ? ' +' + diff : '') + '</span>' : '';
+}
+function pgnText(g) {
+  const name = c => ((g.players[c] && g.players[c].name) || '?').replace(/"/g, "'");
+  const res = g.result === 'white' ? '1-0' : g.result === 'black' ? '0-1' : g.result === 'draw' ? '1/2-1/2' : '*';
+  let body = '';
+  g.moves.forEach((m, i) => { body += (i % 2 ? '' : (i / 2 + 1) + '. ') + m.san + ' '; });
+  return '[Event "XREBELIOUNZ Chess Arena"]\n[White "' + name('w') + '"]\n[Black "' + name('b') + '"]\n[Result "' + res + '"]\n\n' + body + res;
+}
+const prefButtons = () => '<p class="muted">Warna papan</p><div class="toolgrid">' + Object.keys(BOARDS).map(k => '<button class="btn alt" data-act="setBoard" data-id="' + k + '">' + (prefs.board === k ? '✓ ' : '') + k.toUpperCase() + '</button>').join('') +
+  '<button class="btn alt" data-act="togglePref" data-id="coords">KOORDINAT: ' + (prefs.coords ? 'ON' : 'OFF') + '</button><button class="btn alt" data-act="togglePref" data-id="vibrate">GETAR: ' + (prefs.vibrate ? 'ON' : 'OFF') + '</button></div>';
+let toolView = 'lobby';
+function toolsSheet() {
+  if (toolView === 'game' && S.game) {
+    const chat = S.game.status === 'playing' ? '<p class="muted">Chat cepat</p><div class="toolgrid">' + ['Halo, selamat bermain!', 'Langkah bagus 👏', 'Semangat! 🔥', 'GG, terima kasih 🤝'].map(t => '<button class="btn alt" data-act="quickChat" data-id="' + t + '">' + t + '</button>').join('') + '</div>' : '';
+    return sheet('<h2>🧰 ALAT PERTANDINGAN</h2><div class="toolgrid"><button class="btn alt" data-act="copyPgn">SALIN PGN</button><button class="btn alt" data-act="copyFen">SALIN FEN</button></div>' + chat + prefButtons() + '<button class="btn alt" data-act="close">TUTUP</button>');
+  }
+  const p = S.me || {}, games = (p.wins || 0) + (p.losses || 0) + (p.draws || 0);
+  sheet('<h2>🧰 ALAT PEMAIN</h2><div class="rbox info">Win rate: <b>' + (games ? Math.round((p.wins || 0) / games * 100) : 0) + '%</b> dari ' + games + ' pertandingan<br>Point Game: menang +16, seri +5, kalah −16</div><p class="muted">Hitung target poin</p><input id="targetPts" type="number" inputmode="numeric" placeholder="Contoh: 1500" style="letter-spacing:0;font-size:16px"><button class="btn alt" data-act="calcTarget">HITUNG</button><div id="targetOut" class="muted"></div>' + prefButtons() + '<button class="btn alt" data-act="close">TUTUP</button>');
+}
 
 /* ---------- util ---------- */
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
-function haptic(k) { try { tg && tg.HapticFeedback && (k === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : tg.HapticFeedback.impactOccurred('light')); } catch (e) {} }
+function haptic(k) { try { prefs.vibrate && tg && tg.HapticFeedback && (k === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : tg.HapticFeedback.impactOccurred('light')); } catch (e) {} }
 function avatar(p, cls) {
   cls = cls || '';
   if (p && p.photo) return `<img class="av ${cls}" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;av ${cls}&quot;>${esc(((p.name || '?').replace('@', '')[0] || '?').toUpperCase())}</div>'">`;
@@ -477,6 +560,7 @@ function onGame(g) {
       }
     }
     S.game = g;
+    if (g.drawOffer && g.drawOffer !== myId && !prev.drawOffer && !S.spectator) toast('Lawan menawarkan remis.');
     if (g.moves.length !== prev.moves.length) { S.sel = null; S.legalMap = {}; haptic(); }
     if (prev.status !== 'finished' && g.status === 'finished') { haptic('ok'); if (!S.spectator && g.result !== 'aborted' && (g.white === myId || g.black === myId)) setTimeout(() => showReview(g.id), 900); }
     if (prev.status === 'waiting' && g.status === 'negotiating') toast('Lawan ditemukan. Sepakati waktu bermain.');
@@ -550,7 +634,7 @@ function bar(color, g) {
   const p = g.players[color];
   const on = g.status === 'playing' && g.turn === color;
   const you = p && p.id === myId;
-  return `${avatar(p, 'sm')}<div class="nm"><b>${p ? esc(you ? 'Kamu' : p.name) + ' ' + lvTag(p.level) : 'Menunggu lawan…'}</b><span class="muted">${color === 'w' ? 'Putih' : 'Hitam'}${p ? ' · ' + p.rating + ' Elo' : ''}</span></div><div class="turn ${on ? 'on' : ''}"></div>`;
+  return `${avatar(p, 'sm')}<div class="nm"><b>${p ? esc(you ? 'Kamu' : p.name) + ' ' + lvTag(p.level) : 'Menunggu lawan…'}</b><span class="muted">${color === 'w' ? 'Putih' : 'Hitam'}${p ? ' · ' + p.rating + ' Elo' : ''}</span>${takenBy(color, g)}</div><div class="turn ${on ? 'on' : ''}"></div>`;
 }
 function renderGame() {
   const g = S.game; if (!g) return;
@@ -580,6 +664,7 @@ function renderGame() {
     html += `<div class="${cls}" data-sq="${sq}">${fi === 0 ? `<span class="c r">${r}</span>` : ''}${ri === 7 ? `<span class="c f">${f}</span>` : ''}${p ? `<span class="pc ${p === p.toUpperCase() ? 'w' : 'b'}${S.lastAnimation && S.lastAnimation.to === sq ? ' moved' : ''}">${GLYPH[p.toLowerCase()]}\uFE0E</span>` : ''}</div>`;
   }));
   $('board').innerHTML = html;
+  $('board').classList.toggle('nocoord', !prefs.coords);
   if (window.ChessFX) ChessFX.update(g);
   if (promoOpen && g.status !== 'playing') promoOpen(null);
 
@@ -601,9 +686,9 @@ function renderGame() {
   } else nb.classList.add('hidden');
 
   let ctrl = '';
-  if (g.status === 'playing' && my) ctrl = '<button class="btn danger" data-act="resign">🏳 MENYERAH</button><button class="btn alt" data-act="flip">⇅ PUTAR</button>';
-  else if (g.status === 'playing' && S.spectator) ctrl = '<button class="btn alt" data-act="back">KEMBALI KE DASHBOARD</button>'; 
-  else if (g.status === 'finished') ctrl = (g.result !== 'aborted' ? '<button class="btn" data-act="analysis">🧠 PENILAIAN</button>' : '') + '<button class="btn alt" data-act="back">KE MENU</button>';
+  if (g.status === 'playing' && my) ctrl = '<button class="btn danger" data-act="resign">🏳 MENYERAH</button><button class="btn alt" data-act="drawOffer">' + (!g.drawOffer ? '🤝 REMIS' : g.drawOffer === myId ? '⏳ DITAWARKAN' : '🤝 TERIMA REMIS') + '</button><button class="btn alt" data-act="flip">⇅ PUTAR</button><button class="btn alt" data-act="gameTools">🧰 ALAT</button>';
+  else if (g.status === 'playing' && S.spectator) ctrl = '<button class="btn alt" data-act="back">KEMBALI KE DASHBOARD</button><button class="btn alt" data-act="gameTools">🧰 ALAT</button>'; 
+  else if (g.status === 'finished') ctrl = (g.result !== 'aborted' ? '<button class="btn" data-act="analysis">🧠 PENILAIAN</button>' : '') + '<button class="btn alt" data-act="back">KE MENU</button><button class="btn alt" data-act="gameTools">🧰 ALAT</button>';
   $('ctrl').innerHTML = ctrl;
   let trs = '';
   for (let i = 0; i < g.moves.length; i += 2) trs += '<tr><td>' + (i / 2 + 1) + '</td><td>' + esc(g.moves[i].san) + '</td><td>' + esc(g.moves[i + 1] ? g.moves[i + 1].san : '') + '</td></tr>';
@@ -899,6 +984,15 @@ const ACT = {
   },
   async joinok() { const v = $('codeIn').value.trim(); if (!v) return; closeSheet(); await doJoin(v); },
   close() { closeSheet(); },
+  tools() { toolView = 'lobby'; toolsSheet(); },
+  gameTools() { toolView = 'game'; toolsSheet(); },
+  setBoard(el) { prefs.board = el.dataset.id; applyPrefs(); toolsSheet(); },
+  togglePref(el) { const k = el.dataset.id; prefs[k] = !prefs[k]; applyPrefs(); toolsSheet(); if (S.view === 'game') renderGame(); },
+  copyPgn() { toast(copyText(pgnText(S.game)) ? 'PGN disalin' : 'Gagal menyalin'); },
+  copyFen() { toast(copyText(S.game.fen) ? 'FEN disalin' : 'Gagal menyalin'); },
+  calcTarget() { const t = Number($('targetPts').value), now = Number(S.me && S.me.rating) || 1000; $('targetOut').textContent = !t ? 'Isi target poin dulu.' : t <= now ? 'Target sudah tercapai.' : 'Butuh ' + Math.ceil((t - now) / 16) + ' kemenangan lagi dari ' + now + ' poin.'; },
+  async quickChat(el) { const r = await api('/api/games/' + S.game.id + '/comments', 'POST', { message: el.dataset.id }); S.game.comments = r.comments; if (S.room) S.room.game.comments = r.comments; closeSheet(); renderSocial(); toast('Pesan terkirim'); },
+  async drawOffer() { if (S.game.drawOffer === myId) return toast('Menunggu jawaban lawan.'); const r = await api('/api/games/' + S.game.id + '/draw', 'POST'); onGame(r.game); if (r.game.status === 'playing') toast('Tawaran remis dikirim.'); },
   async top() {
     const r = await fetch(API + '/api/leaderboard').then(x => x.json());
     const ps = (r.players || []).filter(p => p.games > 0).length ? r.players.filter(p => p.games > 0) : (r.players || []);
