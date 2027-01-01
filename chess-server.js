@@ -15,12 +15,24 @@ const createGuard = require('./chess-guard');
 
 const ROOT = __dirname;
 const DATA = path.join(process.env.CHESS_DATA_DIR || path.join(ROOT, 'database'), 'chess-arena.json');
-const BOT_USERNAME = (process.env.CHESS_BOT_USERNAME || '').replace(/^@/, '');
+let BOT_USERNAME = (process.env.CHESS_BOT_USERNAME || '').replace(/^@/, '');
 const APP_NAME = process.env.CHESS_APP_NAME || '';
 const ALLOW_DEV = process.env.CHESS_ALLOW_DEV === '1'; // hanya untuk tes lokal
 const WEB = path.join(ROOT, 'chess-web');
 const PORT = Number(process.env.CHESS_PORT || process.env.PORT || 8080);
 const TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+
+// Username diambil dari token, jadi ganti akun bot cukup ganti BOT_TOKEN.
+if (TOKEN) {
+  fetch(`https://api.telegram.org/bot${TOKEN}/getMe`, { signal: AbortSignal.timeout(15000) })
+    .then(r => r.json())
+    .then(r => {
+      if (!r.ok) return console.error('[Chess Arena] BOT_TOKEN ditolak Telegram:', r.description);
+      BOT_USERNAME = r.result.username;
+      console.log('[Chess Arena] terhubung ke bot @' + BOT_USERNAME);
+    })
+    .catch(() => console.warn('[Chess Arena] getMe gagal, pakai CHESS_BOT_USERNAME.'));
+}
 
 const ALLOWED_ORIGINS = [
   'https://xyraavsmaklu.github.io',
@@ -535,7 +547,7 @@ async function sendChessGroupUpdate(update) {
     console.warn('[Chess Arena] BOT_TOKEN tidak tersedia; notifikasi grup dilewati.');
     return;
   }
-  const botName = BOT_USERNAME || 'xyraatzy_bot_agent_bot';
+  const botName = BOT_USERNAME || 'xyraatzyyproool_agent';
   const dashUrl = `https://t.me/${botName}${APP_NAME ? '/' + APP_NAME : ''}?startapp=leaderboard`;
   const fancy = { inline_keyboard: [
     [{ text: 'LIHAT DASHBOARD TERBARU', url: dashUrl, style: 'success', icon_custom_emoji_id: '5848075728486143781' }],
@@ -562,7 +574,7 @@ async function sendChessGameStarted(g) {
   }
   const white = db.players[g.white] || { name: 'Pemain Putih' };
   const black = db.players[g.black] || { name: 'Pemain Hitam' };
-  const botName = BOT_USERNAME || 'xyraatzy_bot_agent_bot';
+  const botName = BOT_USERNAME || 'xyraatzyyproool_agent';
   const watchUrl = `https://t.me/${botName}${APP_NAME ? '/' + APP_NAME : ''}?startapp=w_${encodeURIComponent(g.id)}`;
   const tg = (id, fallback) => id ? `<tg-emoji emoji-id="${id}">${fallback}</tg-emoji>` : fallback;
   const head = tg(NOTIF_EMOJI.notif, '♟️');
@@ -1010,7 +1022,7 @@ const server = http.createServer(async (req, res) => {
       if (!minutes) return send(res, 400, { error: 'Pilih durasi 5, 10, 15, atau 30 menit.' });
       const id = genId();
       const g = db.games[id] = { id, mode: validMode(req.body.mode), white: uid, black: null, public: false, status: 'waiting', createdAt: Date.now(), moves: [], chess: null, timeControl: minutes, challengedUser: String(target.id) };
-      const link = `https://t.me/${BOT_USERNAME || 'xyraatzy_bot_agent_bot'}${APP_NAME ? '/' + APP_NAME : ''}?startapp=g_${id}`;
+      const link = `https://t.me/${BOT_USERNAME || 'xyraatzyyproool_agent'}${APP_NAME ? '/' + APP_NAME : ''}?startapp=g_${id}`;
       const payload = { chat_id: target.id, text: `♟️ Kamu mendapat tantangan catur dari ${pinfo(uid).name}. Mode: ${modeOf(g) === 'classic' ? 'Latihan (tanpa poin, dapat EXP)' : 'Peringkat'}. Waktu yang diajukan: ${minutes} menit.`, reply_markup: { inline_keyboard: [[{ text: 'TERIMA TANTANGAN', url: link }]] } };
       try {
         const response = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
